@@ -68,7 +68,7 @@ def test_kubelet_cluster_dns_matches_coredns_service():
 def test_flux_webhook_route_attaches_to_the_reachable_gateway():
     if config()["repository"]["webhook_provider"] == "none":
         pytest.skip("no webhook route without a webhook provider")
-    (route,) = documents("kubernetes/apps/flux-system/flux-instance/app/httproute.yaml", "HTTPRoute")
+    (route,) = documents("kubernetes/apps/flux-system/flux-operator/instance/httproute.yaml", "HTTPRoute")
     gateways = documents("kubernetes/apps/network/envoy-gateway/app/envoy.yaml", "Gateway")
     expected = "envoy-internal" if config()["ingress"]["mode"] == "none" else "envoy-external"
     assert [ref["name"] for ref in route["spec"]["parentRefs"]] == [expected]
@@ -82,7 +82,7 @@ def test_deploy_key_follows_the_repository_scheme():
     ssh = config()["repository"]["url"].startswith("ssh://")
     tasks = tomllib.loads((REPO_ROOT / "bootstrap/mise.toml").read_text())["tasks"]
     applied = [line.strip(" \\") for line in tasks["apps-secrets"]["run"].splitlines()]
-    (release,) = documents("kubernetes/apps/flux-system/flux-instance/app/helmrelease.yaml", "HelmRelease")
+    (release,) = documents("kubernetes/apps/flux-system/flux-operator/instance/helmrelease.yaml", "HelmRelease")
     assert (REPO_ROOT / "bootstrap/deploy-key.sops.yaml").exists() == ssh
     assert ("deploy-key.sops.yaml" in applied) == ssh
     assert release["spec"]["values"]["instance"]["sync"].get("pullSecret") == ("deploy-key" if ssh else None)
@@ -121,7 +121,7 @@ def test_external_dns_follows_the_dns_provider():
 # like a number must stay a string.
 def test_cluster_toml_strings_rendered_verbatim():
     repository = config()["repository"]
-    (release,) = documents("kubernetes/apps/flux-system/flux-instance/app/helmrelease.yaml", "HelmRelease")
+    (release,) = documents("kubernetes/apps/flux-system/flux-operator/instance/helmrelease.yaml", "HelmRelease")
     sync = release["spec"]["values"]["instance"]["sync"]
     assert (sync["url"], sync["ref"]) == (repository["url"], f"refs/heads/{repository['branch']}")
     for node in config()["nodes"]:

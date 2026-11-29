@@ -13,8 +13,31 @@ spec:
         kind: Secret
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: flux-operator.flux-system
     namespace: flux-system
   targetNamespace: flux-system
   wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-instance
+spec:
+  # Both read one artifact, so this waits for flux-operator to apply the same commit
+  dependsOn:
+    - name: flux-operator
+  interval: 1h
+  patches: []
+  path: ./kubernetes/apps/flux-system/flux-operator/instance
+  postBuild:
+    substituteFrom:
+      - name: cluster-secrets
+        kind: Secret
+  prune: true
+  # If source-watcher is down, point this and flux-operator at the flux-system GitRepository to apply a fix from Git
+  sourceRef:
+    kind: ExternalArtifact
+    name: flux-operator.flux-system
+    namespace: flux-system
+  targetNamespace: flux-system

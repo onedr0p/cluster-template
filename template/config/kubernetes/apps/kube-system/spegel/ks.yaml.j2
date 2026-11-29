@@ -14,8 +14,8 @@ spec:
         kind: Secret
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: spegel.kube-system
     namespace: flux-system
   targetNamespace: kube-system
 #% endif %#

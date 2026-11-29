@@ -1,0 +1,22 @@
+---
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: apps
+spec:
+  sources:
+    - alias: repo
+      kind: GitRepository
+      name: flux-system
+  pathPattern: "@repo/kubernetes/apps/{namespace}/{app}"
+  artifacts:
+    # A namespace cannot contain a dot, so no two app directories share a name; a duplicate would stall every app
+    - name: "{app}.{namespace}"
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/{namespace}/{app}/**"
+          to: "@artifact/kubernetes/apps/{namespace}/{app}/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"
+          # Without kubernetes/components, a required copy would stall every app
+          optional: true

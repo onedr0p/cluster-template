@@ -429,6 +429,8 @@ Below is a general guide on trying to debug an issue with a resource or applicat
 
     ```sh
     flux get sources git -A
+    flux get artifacts generators -A
+    flux get sources external -A
     flux get ks -A
     flux get hr -A
     ```
@@ -466,6 +468,10 @@ There's a lot to absorb here, especially if you're new to these tools, so take t
 ### Applications
 
 When you add an application, copy an existing `ks.yaml` such as `kubernetes/apps/default/echo/ks.yaml`. Each Flux `Kustomization` must set `spec.patches`, even as `patches: []`, because Flux adds the `HelmRelease` defaults to this list. If one `Kustomization` omits it, the `flux-system` Kustomization fails to build and Flux does not apply changes under `kubernetes/apps`. The error is `add operation does not apply: doc is missing path: "/spec/patches/0": missing value`.
+
+The `ArtifactGenerator` in `kubernetes/apps/flux-system/artifactgenerator.yaml` publishes one `ExternalArtifact` for each `kubernetes/apps/<namespace>/<app>` directory. Each artifact holds the application and a copy of `kubernetes/components`, so a commit only reconciles the applications whose files changed. `spec.path` and every file that it references must be inside the application directory or `kubernetes/components`. In your `ks.yaml`, set `spec.sourceRef.name` to `<app>.<namespace>`, for example `echo.default` for `kubernetes/apps/default/echo`. Name each application directory with lowercase letters, digits and `-` only. For example, a `_` in the name stops the `ArtifactGenerator`, and then no application gets updates.
+
+If an application uses a CRD that another application adds in the same commit, its first apply can fail. Flux retries it after 2 minutes. The `flux-system` Kustomization sets this `retryInterval` on every `Kustomization` and replaces a value in your own `ks.yaml`.
 
 ### DNS
 
