@@ -1,0 +1,20 @@
+---
+apiVersion: source.extensions.fluxcd.io/v1beta1
+kind: ArtifactGenerator
+metadata:
+  name: apps
+spec:
+  sources:
+    - alias: repo
+      kind: GitRepository
+      name: flux-system
+  pathPattern: "@repo/kubernetes/apps/{namespace}/{app}"
+  artifacts:
+    # Two apps with one name in different namespaces would stall the generator for every app
+    - name: "{namespace}-{app}"
+      originRevision: "@repo"
+      copy:
+        - from: "@repo/kubernetes/apps/{namespace}/{app}/**"
+          to: "@artifact/kubernetes/apps/{namespace}/{app}/"
+        - from: "@repo/kubernetes/components/**"
+          to: "@artifact/kubernetes/components/"

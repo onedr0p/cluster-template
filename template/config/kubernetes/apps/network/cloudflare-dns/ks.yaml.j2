@@ -14,8 +14,8 @@ spec:
         kind: Secret
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: network-cloudflare-dns
     namespace: flux-system
   targetNamespace: network
   wait: true

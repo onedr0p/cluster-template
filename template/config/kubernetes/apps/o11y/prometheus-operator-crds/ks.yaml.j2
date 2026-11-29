@@ -13,7 +13,7 @@ spec:
         kind: Secret
   prune: true
   sourceRef:
-    kind: GitRepository
-    name: flux-system
+    kind: ExternalArtifact
+    name: o11y-prometheus-operator-crds
     namespace: flux-system
   targetNamespace: o11y

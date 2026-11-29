@@ -15,6 +15,12 @@ spec:
     commonAnnotations:
       fluxcd.controlplane.io/reconcileArtifactEvery: 1h
     instance:
+      components:
+        - source-controller
+        - kustomize-controller
+        - helm-controller
+        - notification-controller
+        - source-watcher
       cluster:
         networkPolicy: false
         # Preset for helm/kustomize/source-controller workers, resources and Helm index caching
@@ -54,6 +60,10 @@ spec:
                       - op: add
                         path: /spec/deletionPolicy
                         value: WaitForTermination
+                      # Each app reads its own artifact, so dependsOn does not wait for a dependency to apply the same commit
+                      - op: add
+                        path: /spec/retryInterval
+                        value: 2m
                       - op: add
                         path: /spec/patches/0
                         value:
