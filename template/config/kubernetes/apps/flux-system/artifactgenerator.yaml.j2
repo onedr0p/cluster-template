@@ -10,8 +10,9 @@ spec:
       name: flux-system
   pathPattern: "@repo/kubernetes/apps/{namespace}/{app}"
   artifacts:
-    # A namespace cannot contain a dot, so no two app directories share a name; a duplicate would stall every app
-    - name: "{app}.{namespace}"
+    # Published in the app namespace, so app names never collide across namespaces and a ks.yaml needs no sourceRef.namespace
+    - name: "{app}"
+      namespace: "{namespace}"
       originRevision: "@repo"
       copy:
         - from: "@repo/kubernetes/apps/{namespace}/{app}/**"
