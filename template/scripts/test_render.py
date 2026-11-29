@@ -79,7 +79,7 @@ def test_flux_webhook_receiver_accepts_push_events():
     provider = config()["repository"]["webhook_provider"]
     if provider == "none":
         pytest.skip("no receiver without a webhook provider")
-    (receiver,) = documents("kubernetes/apps/flux-system/flux-instance/app/receiver.yaml", "Receiver")
+    (receiver,) = documents("kubernetes/apps/flux-system/flux-operator/instance/receiver.yaml", "Receiver")
     expected = {"github": ["ping", "push"], "gitlab": ["Push Hook", "Tag Push Hook"]}.get(provider, [])
     assert receiver["spec"]["type"] == provider
     assert receiver["spec"].get("events", []) == expected
