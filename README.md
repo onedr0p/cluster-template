@@ -290,6 +290,42 @@ Once your cluster is fully configured and you no longer need to run `mise run co
     git push
     ```
 
+### 🔒 Optional hardening
+
+These Talos features are left off by default because they need extra network access or can break workloads. Each one is a patch you add yourself, as described in [Adding your own Talos patches](#-adding-your-own-talos-patches), and roll out with `mise run //talos:apply-node <node>` one node at a time.
+
+<details>
+<summary>Image signature verification</summary>
+
+Talos can verify the [cosign](https://docs.sigstore.dev/cosign/) signature of every image it pulls, both its own and your workloads'. The policy below is the base policy from Talos' [image signature verification guide](https://docs.siderolabs.com/talos/v1.14/security/verifying-image-signatures). It checks the images from `registry.k8s.io`, `ghcr.io/siderolabs` and `factory.talos.dev` that this template's nodes pull, such as the control plane, etcd, kubelet, pause and installer images. Images from other registries are still pulled unverified.
+
+> [!WARNING]
+> Keyless verification needs every node to reach Sigstore's TUF repository on the Internet, so it does not work on air-gapped clusters. Unsigned images from these three registries, e.g. `registry.k8s.io/e2e-test-images/*`, will fail to pull unless you add a `skip: true` rule for them.
+
+```yaml
+# talos/all/99-image-verification.yaml
+---
+apiVersion: v1alpha1
+kind: ImageVerificationConfig
+rules:
+    - image: registry.k8s.io/*
+      keyless:
+          issuer: https://accounts.google.com
+          subject: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
+    - image: ghcr.io/siderolabs/*
+      keyless:
+          issuer: https://accounts.google.com
+          subjectRegex: '(@siderolabs\.com$|^releasemgr-svc@talos-production\.iam\.gserviceaccount\.com$)'
+    - image: factory.talos.dev/*
+      keyless:
+          issuer: https://accounts.google.com
+          subject: image-factory-signing@talos-production.iam.gserviceaccount.com
+```
+
+Signatures are only checked when an image is pulled, so images already on a node are not re-checked. Newly pulled images carry a `talos.dev/verified` label you can check with `talosctl image ls` (workloads) and `talosctl image ls --namespace system` (Talos). To reject every image that no rule matches, add a final `- image: "*"` rule with `deny: true`; see the [`ImageVerificationConfig` reference](https://docs.siderolabs.com/talos/v1.14/reference/configuration/security/imageverificationconfig) for all options.
+
+</details>
+
 ## 🛠️ Talos and Kubernetes Maintenance
 
 📍 _Run `mise tasks --all` to list every task, including the `//bootstrap`, `//kubernetes` and `//talos` ones._
