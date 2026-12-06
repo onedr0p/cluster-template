@@ -10,7 +10,7 @@ TALOSCONFIG = "{{config_root}}/talos/talosconfig"
 [tools]
 age = "1.4.0"
 cloudflared = "2026.11.2"
-"aqua:home-operations/flate" = "0.8.1"
+"aqua:home-operations/flate" = "0.8.2"
 flux2 = "2.10.1"
 gum = "2.0.2"
 helm = "4.3.2"
