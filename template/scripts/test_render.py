@@ -119,8 +119,9 @@ def is_rendered(namespace: str, app: str) -> bool:
 
 @pytest.mark.parametrize("name", ADDONS)
 def test_addon_rendered_only_when_enabled(name: str):
-    rendered = [is_rendered(namespace, app) for namespace, app in apps(name)]
-    assert any(rendered) == config()["addons"][name]["enabled"]
+    selected = config()["addon_apps"] if config()["addons"][name]["enabled"] else {}
+    for namespace, app in apps(name):
+        assert is_rendered(namespace, app) == (app in selected.get(namespace, [])), app
 
 
 # cloudflare-dns only publishes the routes of envoy-external. These are

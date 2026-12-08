@@ -30,7 +30,6 @@ from validate import (
 
 REPO_ROOT = Path(__file__).parents[2]
 VALID = sorted((REPO_ROOT / ".github/template-tests/valid").glob("*.toml"))
-CORE_APPS = REPO_ROOT / "template/config/kubernetes/apps"
 INVALID = sorted((REPO_ROOT / ".github/template-tests/invalid").glob("*.toml"))
 
 # The error each invalid fixture must be rejected with; a fixture rejected for
@@ -452,6 +451,18 @@ def test_addon_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     (tmp_path / "my_dns").mkdir()
     with pytest.raises(ValueError, match="my_dns"):
         addons.discover()
+    (tmp_path / "my_dns").rmdir()
+    for app, error in [
+        ("network/plain", r"add-on 'other': the app network/plain already belongs to add-on 'my-dns'"),
+        ("network/envoy-gateway", r"the app network/envoy-gateway already belongs to template/config"),
+        ("nowhere/app", r"add-on 'other': template/config has no namespace 'nowhere'"),
+    ]:
+        ks = tmp_path / "other/config/kubernetes/apps" / app / "ks.yaml"
+        ks.parent.mkdir(parents=True)
+        ks.touch()
+        with pytest.raises(ValueError, match=error):
+            addons.discover()
+        ks.unlink()
 
 
 def test_gateway_addon_joins_the_gateways():
@@ -502,8 +513,6 @@ def test_dns_addons_conflict_with_k8s_gateway(name: str, table: dict):
 def test_addon_only_renders_apps(name: str):
     config = addons.config_dir(name)
     assert addons.apps(name)
-    for namespace, _ in addons.apps(name):
-        assert (CORE_APPS / namespace / "kustomization.yaml.j2").exists(), namespace
     for path in config.rglob("*"):
         if path.is_file():
             parts = path.relative_to(config).parts
@@ -511,8 +520,6 @@ def test_addon_only_renders_apps(name: str):
             assert parts[2:4] in addons.apps(name), path
 
 
-# makejinja renders each output file from its first owner only, and a second
-# owner would list the app in its namespace twice.
 def test_secret_policy_ignores_only_what_sops_regenerates():
     def encrypted(mac: str, enc: str, recipient: str = "age1a", regex: str = "^(data|stringData)$") -> bytes:
         meta = {
@@ -529,11 +536,13 @@ def test_secret_policy_ignores_only_what_sops_regenerates():
     assert render.policy(encrypted("1", "x")) != render.policy(encrypted("1", "x", regex="^data$"))
 
 
-def test_addon_apps_have_one_owner():
-    owned = [app for name in ADDONS for app in addons.apps(name)]
-    core = {path.parts[-3:-1] for path in CORE_APPS.glob("*/*/ks.yaml.j2")}
-    assert len(owned) == len(set(owned))
-    assert not core & set(owned)
+def test_secret_files_skips_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    (tmp_path / "kubernetes").mkdir()
+    (tmp_path / "kubernetes/secret.sops.yaml").touch()
+    (tmp_path / "outside.yaml").touch()
+    (tmp_path / "kubernetes/link.sops.yaml").symlink_to("../outside.yaml")
+    monkeypatch.chdir(tmp_path)
+    assert render.secret_files() == [Path("kubernetes/secret.sops.yaml")]
 
 
 @pytest.mark.parametrize(

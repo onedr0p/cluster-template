@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from validate import Config
 
 ADDONS_DIR = Path(__file__).resolve().parents[1] / "addons"
+CORE_APPS = Path(__file__).resolve().parents[1] / "config/kubernetes/apps"
 
 # Empty matches, so that a disabled add-on needs no value.
 ServerUrl = Annotated[
@@ -101,6 +102,7 @@ def _load(path: Path) -> type[Addon]:
 
 def discover() -> dict[str, type[Addon]]:
     found = {}
+    owners = {path.parts[-3:-1]: "template/config" for path in CORE_APPS.glob("*/*/ks.yaml*")}
     for directory in sorted(ADDONS_DIR.glob("*/")):
         name = directory.name
         # The name becomes a field with '-' as '_', so a '_' could collide.
@@ -108,6 +110,16 @@ def discover() -> dict[str, type[Addon]]:
             raise ValueError(f"add-on directory {name!r}: use lowercase letters, digits and '-'")
         module = directory / "addon.py"
         found[name] = _load(module) if module.exists() else Addon
+        for namespace, app in apps(name):
+            # Only the namespaces of template/config list their apps for Flux.
+            if not any((CORE_APPS / namespace).glob("kustomization.yaml*")):
+                raise ValueError(f"add-on {name!r}: template/config has no namespace {namespace!r}")
+            if (namespace, app) in owners:
+                raise ValueError(
+                    f"add-on {name!r}: the app {namespace}/{app} "
+                    f"already belongs to {owners[namespace, app]}"
+                )
+            owners[namespace, app] = f"add-on {name!r}"
     for name, addon in found.items():
         for other in (*addon.requires, *addon.conflicts):
             if other not in found:

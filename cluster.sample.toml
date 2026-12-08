@@ -357,10 +357,10 @@ schematic_id = ""
 # Routes on envoy-external also resolve to that gateway's own address on
 # your LAN. A wildcard hostname and a route that is attached to both
 # gateways are not supported.
-# Needs UniFi Network 9.0.0 or newer. `url` is the controller: a scheme, a
-# host and an optional port, with no path. `api_key` is an API key
-# (Settings, Control Plane, Integrations). TLS verification of the
-# controller is off.
+# Needs a console with UniFi OS 5.x and UniFi Network 9.0.0, or newer. `url`
+# is the console: a scheme, a host and an optional port, with no path.
+# `api_key` is an API key (Settings, Control Plane, Integrations). TLS
+# verification of the console is off.
 # REF: https://github.com/home-operations/external-dns-unifi-webhook
 # OPTIONAL. Default: false. When enabled, url and api_key are REQUIRED.
 
@@ -371,6 +371,8 @@ schematic_id = ""
 
 # The same as unifi-dns, for a Pi-hole. Records are added and updated but
 # never deleted, because Pi-hole cannot mark which records ExternalDNS owns.
+# For the same reason, a record that you made in Pi-hole is replaced when a
+# route has the same hostname.
 # Needs Pi-hole 6.0 or newer. `url` is the web server: a scheme, a host and
 # an optional port, with no path. `password` is its password; a Pi-hole
 # without a password is not supported.

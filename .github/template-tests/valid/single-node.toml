@@ -13,10 +13,6 @@ name = "example.com"
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"
 
-[addons.k8s-gateway]
-enabled = true
-gateway = "10.10.10.253"
-
 [[nodes]]
 name = "k8s-0"
 address = "10.10.10.100"

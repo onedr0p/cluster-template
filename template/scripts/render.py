@@ -20,7 +20,13 @@ SECRET_DIRS = ("bootstrap", "kubernetes", "talos")
 
 
 def secret_files() -> list[Path]:
-    return sorted(path for root in SECRET_DIRS for path in Path(root).rglob("*.sops.*") if path.is_file())
+    return sorted(
+        path
+        for root in SECRET_DIRS
+        for path in Path(root).rglob("*.sops.*")
+        # sops would write through a link to its target.
+        if path.is_file() and not path.is_symlink()
+    )
 
 
 def sops(*args: str) -> subprocess.CompletedProcess[bytes]:
@@ -85,7 +91,7 @@ def main() -> int:
     # makejinja renders an output path from the first input that has it, so
     # an add-on adds files to the core tree but cannot replace one.
     try:
-        makejinja(ts.evolve(config, inputs=(*config.inputs, *enabled), data_vars=data))
+        makejinja(ts.evolve(config, inputs=(*config.inputs, *enabled), data_vars={**config.data_vars, **data}))
     except OSError as e:
         print(e, file=sys.stderr)
         return 1
