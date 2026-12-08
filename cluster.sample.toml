@@ -44,7 +44,6 @@ node_cidr = ""
 
 # vlan_tag = ""
 
-
 # =============================================================================
 #    Cluster-internal control plane and overlay networks. The pod and service
 #    CIDRs are in-cluster only — they don't have to be routable on your LAN
@@ -101,7 +100,6 @@ addr = ""
 
 # tls_sans = ["mycluster.example.com"]
 
-
 # =============================================================================
 #    LoadBalancer IPs that Cilium hands out to the cluster's edge gateways.
 #    Each must be an unused address inside network.node_cidr (unless
@@ -144,7 +142,6 @@ dns = ""
 # your public domain.
 # REQUIRED unless ingress.mode is "none" (internal-only cluster).
 external = ""
-
 
 # =============================================================================
 #    The Git repo Flux will sync from. This is the single source of truth
@@ -202,7 +199,6 @@ url = ""
 
 # known_hosts = ""
 
-
 # =============================================================================
 #    The domain your cluster's hostnames live under. Used for every rendered
 #    hostname (echo, flux-webhook, internal split DNS) and the wildcard
@@ -213,7 +209,6 @@ url = ""
 # At most 230 characters, leaving room for derived names such as "flux-webhook.".
 # REQUIRED. Example: "example.com"
 name = ""
-
 
 # =============================================================================
 #    Public DNS authority and certificate issuance. With "cloudflare",
@@ -234,7 +229,6 @@ name = ""
 # above. See the README for token creation steps.
 # REQUIRED when provider is "cloudflare"; must be empty otherwise.
 token = ""
-
 
 # =============================================================================
 #    How the public internet reaches the cluster's external gateway. With
@@ -257,7 +251,6 @@ token = ""
 # otherwise "none". Allowed: "cloudflare-tunnel" | "direct" | "none"
 
 # mode = "cloudflare-tunnel"
-
 
 # =============================================================================
 #    Certificate issuance. By default the wildcard certificate comes from
@@ -282,7 +275,6 @@ token = ""
 # OPTIONAL. Default: unset. A Kubernetes resource name.
 
 # cluster_issuer = "letsencrypt-dns01"
-
 
 # =============================================================================
 #    CNI configuration. Defaults are sane for most homelab setups; touch
@@ -339,6 +331,15 @@ token = ""
 
 # node_asn = ""
 
+# =============================================================================
+#    Spegel shares container images between nodes, so a pull is served from
+#    another node's cache before the registry. https://spegel.dev/
+# =============================================================================
+[spegel]
+
+# OPTIONAL. Default: true with more than one node, false with a single node.
+
+# enabled = true
 
 # =============================================================================
 #    Talos Image Factory settings shared by all nodes.
@@ -349,7 +350,6 @@ token = ""
 # The 64-character hex string from your build at https://factory.talos.dev/
 # OPTIONAL if every node sets schematic_id itself.
 schematic_id = ""
-
 
 # =============================================================================
 #    One [[nodes]] table per physical machine or VM in the cluster. At least
@@ -368,7 +368,7 @@ schematic_id = ""
 # =============================================================================
 
 # [[nodes]]
-# name         = "k8s-0"        # Hostname; must match [a-z0-9-]+.
+# name         = "k8s-0"        # Hostname: a-z, 0-9 and "-", no "-" at either end, max 63 chars.
 # address      = "192.168.1.10" # Static IP; must be inside network.node_cidr.
 # controller   = true           # true = control-plane (etcd + API server), false = worker.
 # disk         = "/dev/nvme0n1" # Install disk: a /dev/... block device, a /dev/disk/by-id/... symlink,
