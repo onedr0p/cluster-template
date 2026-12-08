@@ -536,13 +536,20 @@ def test_secret_policy_ignores_only_what_sops_regenerates():
     assert render.policy(encrypted("1", "x")) != render.policy(encrypted("1", "x", regex="^data$"))
 
 
-def test_secret_files_skips_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.parametrize("target", ["../outside.yaml", "../missing.yaml"])
+def test_render_rejects_a_linked_secret(
+    target: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+):
     (tmp_path / "kubernetes").mkdir()
-    (tmp_path / "kubernetes/secret.sops.yaml").touch()
-    (tmp_path / "outside.yaml").touch()
-    (tmp_path / "kubernetes/link.sops.yaml").symlink_to("../outside.yaml")
+    (tmp_path / "outside.yaml").write_text("plain")
+    (tmp_path / "kubernetes/link.sops.yaml").symlink_to(target)
+    (tmp_path / "makejinja.toml").write_text((REPO_ROOT / "makejinja.toml").read_text())
+    (tmp_path / "cluster.toml").write_text((REPO_ROOT / ".github/template-tests/valid/internal.toml").read_text())
     monkeypatch.chdir(tmp_path)
-    assert render.secret_files() == [Path("kubernetes/secret.sops.yaml")]
+    assert render.main() == 1
+    assert "kubernetes/link.sops.yaml is a symbolic link" in capsys.readouterr().err
+    assert (tmp_path / "outside.yaml").read_text() == "plain"
+    assert not (tmp_path / "bootstrap").exists()
 
 
 @pytest.mark.parametrize(

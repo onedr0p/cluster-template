@@ -19,14 +19,12 @@ from makejinja.config import Config
 SECRET_DIRS = ("bootstrap", "kubernetes", "talos")
 
 
+def secret_paths() -> list[Path]:
+    return sorted(path for root in SECRET_DIRS for path in Path(root).rglob("*.sops.*"))
+
+
 def secret_files() -> list[Path]:
-    return sorted(
-        path
-        for root in SECRET_DIRS
-        for path in Path(root).rglob("*.sops.*")
-        # sops would write through a link to its target.
-        if path.is_file() and not path.is_symlink()
-    )
+    return [path for path in secret_paths() if path.is_file()]
 
 
 def sops(*args: str) -> subprocess.CompletedProcess[bytes]:
@@ -81,6 +79,13 @@ def main() -> int:
         Config, ts.default_loaders(appname="makejinja", config_files=(Path("makejinja.toml"),))
     )
     enabled = (addons.config_dir(name) for name, addon in data["addons"].items() if addon["enabled"])
+    # makejinja and sops both write through a link to its target, which
+    # check-secrets does not look at.
+    links = [path for path in secret_paths() if path.is_symlink()]
+    if links:
+        for path in links:
+            print(f"{path} is a symbolic link: replace it with a regular file", file=sys.stderr)
+        return 1
     # sops encrypts with a new data key every time, so a secret that is
     # rendered again differs even when its values do not.
     before = {
