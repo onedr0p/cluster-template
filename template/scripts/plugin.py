@@ -1,10 +1,10 @@
 import base64
-import json
 import re
 from pathlib import Path
 
 import addons
 import makejinja
+import validate
 
 
 def read_file(file_path: str) -> str:
@@ -38,40 +38,24 @@ def b64encode(value: str) -> str:
     return base64.b64encode(value.encode()).decode()
 
 
-def _cloudflare_tunnel() -> dict[str, str]:
-    file_path = "cloudflare-tunnel.json"
-    try:
-        tunnel = json.loads(read_file(file_path))
-    except json.JSONDecodeError:
-        raise ValueError(f"Could not decode JSON file: {file_path}") from None
-    for field in ("AccountTag", "TunnelID", "TunnelSecret"):
-        if not tunnel.get(field):
-            raise ValueError(f"'{field}' is missing or empty in {file_path}")
-    return tunnel
-
-
-def cloudflare_tunnel_id() -> str:
-    return _cloudflare_tunnel()["TunnelID"]
-
-
-# The TUNNEL_TOKEN format of cloudflared.
-def cloudflare_tunnel_secret() -> str:
-    tunnel = _cloudflare_tunnel()
-    token = {"a": tunnel["AccountTag"], "t": tunnel["TunnelID"], "s": tunnel["TunnelSecret"]}
-    return b64encode(json.dumps(token, separators=(",", ":")))
-
-
 class Plugin(makejinja.plugin.Plugin):
     def __init__(self, data: makejinja.plugin.Data) -> None:
-        self.addons = [name for name, addon in data["addons"].items() if addon["enabled"]]
+        self.apps = data["addon_apps"]
+        self.addons = [
+            validate.ADDONS[name] for name, addon in data["addons"].items() if addon["enabled"]
+        ]
 
-    def addon_apps(self, namespace: str) -> list[str]:
-        return sorted(
-            app
-            for name in self.addons
-            for app_namespace, app in addons.apps(name)
-            if app_namespace == namespace
-        )
+    # False for a path in an app that its add-on skips: makejinja takes the
+    # config/ directory of an add-on as one input.
+    def rendered(self, path: Path) -> bool:
+        if not path.is_relative_to(addons.ADDONS_DIR):
+            return True
+        # <name>/config/kubernetes/apps/<namespace>/<app>/...
+        parts = path.relative_to(addons.ADDONS_DIR).parts
+        return len(parts) < 6 or parts[5] in self.apps.get(parts[4], [])
+
+    def path_filters(self) -> makejinja.plugin.PathFilters:
+        return [self.rendered]
 
     def filters(self) -> makejinja.plugin.Filters:
         return [b64encode]
@@ -80,8 +64,6 @@ class Plugin(makejinja.plugin.Plugin):
         return [
             age_public_key,
             age_private_key,
-            cloudflare_tunnel_id,
-            cloudflare_tunnel_secret,
             read_file,
-            self.addon_apps,
+            *(function for addon in self.addons for function in addon.functions),
         ]

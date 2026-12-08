@@ -8,13 +8,7 @@ components:
 
 resources:
   - ./namespace.yaml
-  #% if external_dns_enabled %#
-  - ./cloudflare-dns/ks.yaml
-  #% endif %#
-  #% if ingress.mode == 'cloudflare-tunnel' %#
-  - ./cloudflare-tunnel/ks.yaml
-  #% endif %#
   - ./envoy-gateway/ks.yaml
-  #% for app in addon_apps('network') %#
+  #% for app in addon_apps.get('network', []) %#
   - ./#{ app }#/ks.yaml
   #% endfor %#

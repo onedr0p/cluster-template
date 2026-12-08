@@ -16,7 +16,7 @@ from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from addons import Addon, GatewayAddon, check_relations, discover
+from addons import Addon, GatewayAddon, IssuerAddon, apps, check_relations, discover
 from gateway import DNS_LABEL, Gateway, GatewaySpec, OptionalGatewaySpec
 from pydantic import (
     AfterValidator,
@@ -268,7 +268,6 @@ class Kubernetes(Model):
 
 class Gateways(Model):
     internal: GatewaySpec
-    # Required when ingress.mode is not "none".
     external: OptionalGatewaySpec = None
 
 
@@ -278,7 +277,7 @@ class Repository(Model):
     webhook_provider: Literal["github", "gitlab", "generic-hmac", "none"] | None = Field(
         default=None,
         description=(
-            'Defaults to "github", or "none" when ingress.mode is "none" or the '
+            'Defaults to "github", or "none" when gateways.external is not set or the '
             "wildcard certificate comes from the in-cluster CA."
         ),
     )
@@ -348,26 +347,6 @@ class Domain(Model):
     name: DomainName
 
 
-class Dns(Model):
-    provider: Literal["cloudflare", "none"] = "cloudflare"
-    token: Annotated[Stripped, AfterValidator(_yaml_safe)] = ""
-
-    @model_validator(mode="after")
-    def check(self) -> Self:
-        if self.provider == "cloudflare" and not self.token:
-            raise ValueError("token is required when dns.provider is 'cloudflare'")
-        if self.provider == "none" and self.token:
-            raise ValueError("token must be empty when dns.provider is 'none'")
-        return self
-
-
-class Ingress(Model):
-    mode: Literal["cloudflare-tunnel", "direct", "none"] | None = Field(
-        default=None,
-        description='Defaults to "cloudflare-tunnel" when dns.provider is "cloudflare", otherwise "none".',
-    )
-
-
 class Certs(Model):
     # A ClusterIssuer you provide (e.g. ACME with your DNS host's solver).
     # Issues the wildcard certificate instead of the template's own issuer.
@@ -375,7 +354,8 @@ class Certs(Model):
 
     @model_validator(mode="after")
     def check(self) -> Self:
-        if self.cluster_issuer in ("letsencrypt-production", "internal-ca", "selfsigned"):
+        reserved = {addon.issuer for addon in ADDONS.values() if issubclass(addon, IssuerAddon)}
+        if self.cluster_issuer in reserved | {"internal-ca", "selfsigned"}:
             raise ValueError(
                 f"cluster_issuer {self.cluster_issuer!r} is reserved for the template's own issuers"
             )
@@ -519,8 +499,6 @@ class Config(Model):
     gateways: Gateways
     repository: Repository
     domain: Domain
-    dns: Dns
-    ingress: Ingress = Ingress()
     certs: Certs = Certs()
     cilium: Cilium = Cilium()
     talos: Talos = Talos()
@@ -537,12 +515,11 @@ class Config(Model):
         addons = {name: getattr(self.addons, name.replace("-", "_")) for name in ADDONS}
         return {name: addon for name, addon in addons.items() if addon.enabled}
 
-    # The Envoy gateways that are deployed, by cluster.toml path:
-    # envoy-external only exists when ingress.mode is not "none".
+    # The Envoy gateways that are deployed, by cluster.toml path.
     @property
     def envoy_gateways(self) -> dict[str, Gateway]:
         gateways = {"gateways.internal": self.gateways.internal}
-        if self.ingress.mode != "none" and self.gateways.external is not None:
+        if self.gateways.external is not None:
             gateways["gateways.external"] = self.gateways.external
         return gateways
 
@@ -607,28 +584,30 @@ class Config(Model):
     def controller_count(self) -> int:
         return sum(1 for node in self.nodes if node.controller)
 
-    # cloudflare-dns (external-dns) publishes the public records.
+    # makejinja only renders these apps of the enabled add-ons, by namespace.
     @computed_field
     @property
-    def external_dns_enabled(self) -> bool:
-        return self.dns.provider == "cloudflare" and self.ingress.mode != "none"
+    def addon_apps(self) -> dict[str, list[str]]:
+        rendered: dict[str, list[str]] = {}
+        for name, addon in self.enabled_addons.items():
+            skipped = addon.skipped_apps(self)
+            for namespace, app in apps(name):
+                if app not in skipped:
+                    rendered.setdefault(namespace, []).append(app)
+        return {namespace: sorted(found) for namespace, found in rendered.items()}
 
-    # The template's Let's Encrypt issuer; otherwise its internal CA renders.
-    @computed_field
     @property
-    def builtin_acme_issuer(self) -> bool:
-        return self.dns.provider == "cloudflare" and not self.certs.cluster_issuer
-
-    # The template-owned issuer cert-manager's Kustomization health-checks.
-    @computed_field
-    @property
-    def builtin_issuer(self) -> str:
-        return "letsencrypt-production" if self.builtin_acme_issuer else "internal-ca"
+    def addon_issuers(self) -> dict[str, str]:
+        return {
+            name: addon.issuer
+            for name, addon in self.enabled_addons.items()
+            if isinstance(addon, IssuerAddon)
+        }
 
     @computed_field
     @property
     def cluster_issuer(self) -> str:
-        return self.certs.cluster_issuer or self.builtin_issuer
+        return self.certs.cluster_issuer or next(iter(self.addon_issuers.values()), "internal-ca")
 
     # Single source for the machine and apiServer certificate SAN lists,
     # which live in separate patch files.
@@ -640,8 +619,6 @@ class Config(Model):
 
     @model_validator(mode="after")
     def check(self) -> Self:
-        if self.ingress.mode is None:
-            self.ingress.mode = "cloudflare-tunnel" if self.dns.provider == "cloudflare" else "none"
         bgp_configured = self.cilium.bgp.configured
         if self.cilium.announce is None:
             self.cilium.announce = "bgp" if bgp_configured else "l2"
@@ -654,13 +631,23 @@ class Config(Model):
                 f"cilium.bgp is configured but cilium.announce is {self.cilium.announce!r}"
             )
         check_relations(ADDONS, set(self.enabled_addons))
+        if len(self.addon_issuers) > 1:
+            raise ValueError(
+                f"the {' and '.join(self.addon_issuers)} add-ons each provide a cluster issuer: "
+                "enable only one of them"
+            )
+        for name, addon in self.enabled_addons.items():
+            try:
+                addon.check_config(self)
+            except ValueError as e:
+                raise ValueError(f"addons.{name}: {e}") from None
         # None means unset; the string "none" disables the webhook. A hosted
         # Git provider cannot reach an internal-only route, so those opt in.
         if self.repository.webhook_provider is None:
             # Git hosts reject the internal CA's certificate.
-            trusted = self.builtin_acme_issuer or self.certs.cluster_issuer
+            trusted = self.cluster_issuer != "internal-ca"
             self.repository.webhook_provider = (
-                "github" if self.ingress.mode != "none" and trusted else "none"
+                "github" if self.gateways.external is not None and trusted else "none"
             )
         for i, node in enumerate(self.nodes):
             if node.schematic_id is None:
@@ -672,14 +659,6 @@ class Config(Model):
                 )
         if self.controller_count == 0:
             raise ValueError("at least one node must have controller = true")
-        if self.ingress.mode == "cloudflare-tunnel" and self.dns.provider != "cloudflare":
-            raise ValueError(
-                f"ingress.mode {self.ingress.mode!r} requires dns.provider 'cloudflare'"
-            )
-        if self.ingress.mode != "none" and self.gateways.external is None:
-            raise ValueError(
-                f"gateways.external is required when ingress.mode is {self.ingress.mode!r}"
-            )
 
         # Cilium's kubernetes IPAM uses the /24 per node that
         # kube-controller-manager carves out of pod_cidr.

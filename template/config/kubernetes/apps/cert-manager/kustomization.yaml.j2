@@ -9,6 +9,6 @@ components:
 resources:
   - ./namespace.yaml
   - ./cert-manager/ks.yaml
-  #% for app in addon_apps('cert-manager') %#
+  #% for app in addon_apps.get('cert-manager', []) %#
   - ./#{ app }#/ks.yaml
   #% endfor %#

@@ -18,8 +18,10 @@ git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [addons.k8s-gateway]
 enabled = true

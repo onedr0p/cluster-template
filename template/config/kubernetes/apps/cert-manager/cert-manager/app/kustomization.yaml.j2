@@ -4,6 +4,3 @@ kind: Kustomization
 resources:
   - ./clusterissuer.yaml
   - ./helmrelease.yaml
-  #% if dns.provider == 'cloudflare' %#
-  - ./secret.sops.yaml
-  #% endif %#

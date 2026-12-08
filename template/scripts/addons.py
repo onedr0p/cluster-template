@@ -5,18 +5,22 @@
                       add-on is enabled; the namespace must be one that
                       template/config already has, and the app a new one
     <name>/addon.py   optional: one Addon subclass that adds fields to the
-                      [addons.<name>] table of cluster.toml, or sets
-                      `requires` or `conflicts`
+                      [addons.<name>] table of cluster.toml, or overrides
+                      what Addon declares
 """
 
 import importlib.util
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, ClassVar, Self
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Self
 
 from gateway import OptionalGatewaySpec
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+if TYPE_CHECKING:
+    from validate import Config
 
 ADDONS_DIR = Path(__file__).resolve().parents[1] / "addons"
 
@@ -37,6 +41,17 @@ class Addon(BaseModel):
     # check_relations is symmetric: one side of a pair declares it.
     conflicts: ClassVar[tuple[str, ...]] = ()
 
+    # Template functions that exist while the add-on is enabled.
+    functions: ClassVar[tuple[Callable[..., Any], ...]] = ()
+
+    # The apps of the add-on that this cluster.toml does not render.
+    def skipped_apps(self, config: Config) -> set[str]:
+        return set()
+
+    # Raises ValueError for a cluster.toml that the add-on cannot work with.
+    def check_config(self, config: Config) -> None:
+        pass
+
 
 # `service` must be the name of the add-on's LoadBalancer Service in the
 # network namespace: the Cilium LB IPAM pool selects Services by name.
@@ -50,6 +65,13 @@ class GatewayAddon(Addon):
         if self.enabled and self.gateway is None:
             raise ValueError("gateway is required when the add-on is enabled")
         return self
+
+
+# `issuer` must be the name of a ClusterIssuer that an app of the add-on
+# creates. It issues the wildcard certificate unless certs.cluster_issuer
+# names another one.
+class IssuerAddon(Addon):
+    issuer: ClassVar[str]
 
 
 def config_dir(name: str) -> Path:

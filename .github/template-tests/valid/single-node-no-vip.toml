@@ -12,9 +12,6 @@ internal = "10.10.10.252"
 [domain]
 name = "example.com"
 
-[dns]
-provider = "none"
-
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"
 

@@ -6,11 +6,11 @@ At its core, this project uses [makejinja](https://github.com/mirkolenz/makejinj
 
 ## ✨ Features
 
-A Kubernetes cluster deployed with [Talos Linux](https://github.com/siderolabs/talos) and an opinionated implementation of [Flux](https://github.com/fluxcd/flux2) syncing from the Git provider of your choice (GitHub, GitLab, Gitea, Forgejo, Codeberg or self-hosted), [sops](https://github.com/getsops/sops) to manage secrets and [cloudflared](https://github.com/cloudflare/cloudflared) to access applications external to your local network.
+A Kubernetes cluster deployed with [Talos Linux](https://github.com/siderolabs/talos) and an opinionated implementation of [Flux](https://github.com/fluxcd/flux2) syncing from the Git provider of your choice (GitHub, GitLab, Gitea, Forgejo, Codeberg or self-hosted), [sops](https://github.com/getsops/sops) to manage secrets and, as an optional add-on, [cloudflared](https://github.com/cloudflare/cloudflared) to access applications external to your local network.
 
 - **Required:** Some knowledge of [Containers](https://opencontainers.org/), [YAML](https://noyaml.com/), [Git](https://git-scm.com/), and a **domain**. Exposing apps to the public internet requires a **Cloudflare account**; internal-only clusters don't.
-- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [envoy-gateway](https://github.com/envoyproxy/gateway), [external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared) for DNS and ingress.
-- **Optional add-ons:** [spegel](https://github.com/spegel-org/spegel), and for home DNS either [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) or [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi or Pi-hole. See [Add-ons](#add-ons).
+- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [envoy-gateway](https://github.com/envoyproxy/gateway) for ingress.
+- **Optional add-ons:** Cloudflare ([external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared)) for public DNS, trusted certificates and ingress, [spegel](https://github.com/spegel-org/spegel), and for home DNS either [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) or [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi or Pi-hole. See [Add-ons](#add-ons).
 
 **Other features include:**
 
@@ -100,10 +100,19 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
 ### Stage 4: Cloudflare configuration
 
 > [!TIP]
-> **Internal-only cluster?** Set `provider = "none"` under `[dns]` in `cluster.toml` and skip this stage entirely: no Cloudflare account, API token, or `cloudflare-tunnel.json` is needed. Nothing is exposed to the internet, apps are reachable on your LAN via the internal gateway, and the wildcard certificate is issued by an in-cluster self-signed CA instead of Let's Encrypt.
+> **Internal-only cluster?** Skip this stage entirely, and in `cluster.toml` leave the `cloudflare` add-on disabled and `gateways.external` empty: no Cloudflare account, API token, or `cloudflare-tunnel.json` is needed. Nothing is exposed to the internet, apps are reachable on your LAN via the internal gateway, and the wildcard certificate is issued by an in-cluster self-signed CA instead of Let's Encrypt.
 
 > [!TIP]
-> **Public cluster on another DNS host?** Set `provider = "none"` under `[dns]` and `mode = "direct"` under `[ingress]`, and skip this stage. Instead, forward TCP 443 (and optionally 80) on your router to the `gateways.external` IP, point `external.<domain>` at your WAN address and create the per-app records yourself (e.g. a `*.<domain>` CNAME to `external.<domain>`). The wildcard certificate then comes from the in-cluster CA, which public clients and Git webhooks do not trust (so `webhook_provider` defaults to `"none"`); for a trusted one, bring your own ClusterIssuer and set `cluster_issuer` under `[certs]` as described in `cluster.sample.toml`.
+> **Public cluster on another DNS host?** Skip this stage and leave the `cloudflare` add-on disabled, but set `gateways.external`. Instead, forward TCP 443 (and optionally 80) on your router to the `gateways.external` IP, point `external.<domain>` at your WAN address and create the per-app records yourself (e.g. a `*.<domain>` CNAME to `external.<domain>`). The wildcard certificate then comes from the in-cluster CA, which public clients and Git webhooks do not trust (so `webhook_provider` defaults to `"none"`); for a trusted one, bring your own ClusterIssuer and set `cluster_issuer` under `[certs]` as described in `cluster.sample.toml`.
+
+This stage prepares the `cloudflare` [add-on](#add-ons). You enable it in `cluster.toml` in the next stage:
+
+```toml
+[addons.cloudflare]
+enabled = true
+token = "<your API token>"
+tunnel = true
+```
 
 1. Create a Cloudflare API token for use with cloudflared and external-dns by reviewing the official [documentation](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/) and following the instructions below.
 
@@ -120,7 +129,7 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
     cloudflared tunnel create --credentials-file cloudflare-tunnel.json kubernetes
     ```
 
-    📍 _**Prefer port-forwarding over a tunnel?** Set `mode = "direct"` under `[ingress]` in `cluster.toml` and skip this step: no `cloudflare-tunnel.json` is needed. Instead, forward TCP 443 (and optionally 80) on your router to the external gateway's address (the `gateways.external` IP, or a node IP when it uses `load_balancer_class = "io.cilium/node"`; with `cilium.announce` set to `"bgp"` or `"none"` your router must route that address to the nodes), and create an `external.<domain>` DNS record yourself pointing at your WAN address (an A record, or a CNAME to a DDNS hostname). Per-app records are still published automatically._
+    📍 _**Prefer port-forwarding over a tunnel?** Leave `tunnel = true` out of `[addons.cloudflare]` in `cluster.toml` and skip this step: no `cloudflare-tunnel.json` is needed. Instead, forward TCP 443 (and optionally 80) on your router to the external gateway's address (the `gateways.external` IP, or a node IP when it uses `load_balancer_class = "io.cilium/node"`; with `cilium.announce` set to `"bgp"` or `"none"` your router must route that address to the nodes), and create an `external.<domain>` DNS record yourself pointing at your WAN address (an A record, or a CNAME to a DDNS hostname). Per-app records are still published automatically._
 
 ### Stage 5: Cluster configuration
 
@@ -205,7 +214,7 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
     nmap -Pn -n -p 443 ${gateways_internal} ${gateways_external} -vv
     ```
 
-4. Check you can resolve DNS for `echo`, this should resolve to `${gateways_external}` (or `${gateways_internal}` when `ingress.mode` is `"none"`):
+4. Check you can resolve DNS for `echo`, this should resolve to `${gateways_external}` (or `${gateways_internal}` when `gateways.external` is empty):
 
     📍 _The variables are only placeholders, replace them with your actual values_
 
@@ -223,12 +232,12 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
 
 ### 🌐 Public DNS
 
-📍 _Only applies when `ingress.mode` is `"cloudflare-tunnel"` or `"direct"`. With `"none"` there is no `envoy-external` gateway or public DNS: `echo` uses `envoy-internal` and resolves only through [Home DNS](#-home-dns), and `flux-webhook` is skipped unless you set `webhook_provider` explicitly (e.g. for a Git host on your LAN)._
+📍 _Only applies when `gateways.external` is set. Without it there is no `envoy-external` gateway or public DNS: `echo` uses `envoy-internal` and resolves only through [Home DNS](#-home-dns), and `flux-webhook` is skipped unless you set `webhook_provider` explicitly (e.g. for a Git host on your LAN)._
 
 > [!TIP]
 > Use the `envoy-external` gateway on `HTTPRoutes` to make applications public to the internet. These are also accessible on your private network once you set up split DNS.
 
-With `dns.provider = "cloudflare"`, the `cloudflare-dns` application ([external-dns](https://github.com/kubernetes-sigs/external-dns)) in the `network` namespace will handle creating public DNS records; with `"none"` you create them at your DNS host yourself. By default, `echo` and `flux-webhook` (unless `webhook_provider = "none"`) are the only subdomains reachable from the public internet. In order to make additional applications public you must **set the correct gateway** like in the HelmRelease for `echo`.
+With the `cloudflare` [add-on](#add-ons), the `cloudflare-dns` application ([external-dns](https://github.com/kubernetes-sigs/external-dns)) in the `network` namespace will handle creating public DNS records; without it you create them at your DNS host yourself. By default, `echo` and `flux-webhook` (unless `webhook_provider = "none"`) are the only subdomains reachable from the public internet. In order to make additional applications public you must **set the correct gateway** like in the HelmRelease for `echo`.
 
 ### 🏠 Home DNS
 
@@ -246,9 +255,9 @@ _... Nothing working? That is expected, this is DNS after all!_
 
 By default Flux will periodically check your git repository for changes. In-order to have Flux reconcile on `git push` you must configure your Git provider to send `push` events to Flux.
 
-📍 _Don't want a webhook, or your Git provider can't reach the cluster? Set `webhook_provider = "none"` in `cluster.toml` and skip this section; Flux will keep polling on an interval. It already defaults to `"none"` when `ingress.mode` is `"none"` or the wildcard certificate comes from the in-cluster CA._
+📍 _Don't want a webhook, or your Git provider can't reach the cluster? Set `webhook_provider = "none"` in `cluster.toml` and skip this section; Flux will keep polling on an interval. It already defaults to `"none"` when `gateways.external` is empty or the wildcard certificate comes from the in-cluster CA._
 
-📍 _For a Git host on your LAN with an internal-only cluster, set `webhook_provider` explicitly. `flux-webhook` is then served on `envoy-internal`: the Git host must resolve it through [Home DNS](#-home-dns), and with `dns.provider = "none"` it must trust the cluster's internal CA. Self-hosted Gitea/Forgejo also need `flux-webhook.<domain>` added to `[webhook] ALLOWED_HOST_LIST`, since private addresses are blocked by default._
+📍 _For a Git host on your LAN with an internal-only cluster, set `webhook_provider` explicitly. `flux-webhook` is then served on `envoy-internal`: the Git host must resolve it through [Home DNS](#-home-dns), and it must trust the cluster's internal CA when that CA issues the wildcard certificate. Self-hosted Gitea/Forgejo also need `flux-webhook.<domain>` added to `[webhook] ALLOWED_HOST_LIST`, since private addresses are blocked by default._
 
 1. Obtain the webhook path:
 
@@ -511,12 +520,13 @@ There's a lot to absorb here, especially if you're new to these tools, so take t
 
 An add-on is an optional application that the template renders only when you enable it, and Flux installs it. Each add-on has an `[addons.<name>]` table in `cluster.toml`. To enable an add-on, set `enabled = true` in its table and run `mise run configure`. Enable the add-ons that you want before you run `mise run //template:tidy`, because the template renders nothing after that task. The `configure` task does not delete files, so when you disable an add-on, delete its rendered files yourself, for example `kubernetes/apps/kube-system/spegel`.
 
+- Cloudflare (`[addons.cloudflare]`) issues the wildcard certificate from Let's Encrypt. If `gateways.external` is set, [external-dns](https://github.com/kubernetes-sigs/external-dns) also publishes your public DNS records. With `tunnel = true`, [cloudflared](https://github.com/cloudflare/cloudflared) connects the external gateway to the internet. See [Stage 4](#stage-4-cloudflare-configuration).
 - [spegel](https://github.com/spegel-org/spegel) (`[addons.spegel]`) mirrors container images between nodes.
 - [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) (`[addons.k8s-gateway]`) serves DNS for the hostnames of your `HTTPRoutes` from inside the cluster. See [Home DNS](#-home-dns).
 - [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi (`[addons.unifi-dns]`) writes the hostnames of your `HTTPRoutes` to the DNS of a UniFi controller. You cannot enable it together with `k8s-gateway`.
 - [external-dns](https://github.com/kubernetes-sigs/external-dns) for Pi-hole (`[addons.pihole-dns]`) does the same for a Pi-hole. You cannot enable it together with `k8s-gateway`.
 
-Each add-on is one directory in `template/addons`. The applications in its `config/kubernetes/apps` directory render on top of `template/config`. An optional `addon.py` file adds fields to the `cluster.toml` table, or names the add-ons that this add-on requires or conflicts with. If a required add-on is not enabled, or two enabled add-ons conflict, `mise run configure` fails and names them.
+Each add-on is one directory in `template/addons`. The applications in its `config/kubernetes/apps` directory render on top of `template/config`. An optional `addon.py` file adds fields to the `cluster.toml` table, or names the add-ons that this add-on requires or conflicts with. The file can also skip some applications of the add-on, name the cluster issuer that the add-on provides, and reject a `cluster.toml` that the add-on cannot work with. If a required add-on is not enabled, or two enabled add-ons conflict, `mise run configure` fails and names them.
 
 ### Applications
 

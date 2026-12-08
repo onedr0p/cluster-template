@@ -16,6 +16,14 @@
     "Addons": {
       "additionalProperties": false,
       "properties": {
+        "cloudflare": {
+          "$ref": "#/$defs/Cloudflare",
+          "default": {
+            "enabled": false,
+            "token": "",
+            "tunnel": false
+          }
+        },
         "k8s-gateway": {
           "$ref": "#/$defs/K8sGateway",
           "default": {
@@ -209,22 +217,26 @@
       "title": "Cilium",
       "type": "object"
     },
-    "Dns": {
+    "Cloudflare": {
       "additionalProperties": false,
       "properties": {
-        "provider": {
-          "default": "cloudflare",
-          "enum": ["cloudflare", "none"],
-          "title": "Provider",
-          "type": "string"
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "token": {
           "default": "",
           "title": "Token",
           "type": "string"
+        },
+        "tunnel": {
+          "default": false,
+          "title": "Tunnel",
+          "type": "boolean"
         }
       },
-      "title": "Dns",
+      "title": "Cloudflare",
       "type": "object"
     },
     "Domain": {
@@ -308,27 +320,6 @@
       },
       "required": ["internal"],
       "title": "Gateways",
-      "type": "object"
-    },
-    "Ingress": {
-      "additionalProperties": false,
-      "properties": {
-        "mode": {
-          "anyOf": [
-            {
-              "enum": ["cloudflare-tunnel", "direct", "none"],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Defaults to \"cloudflare-tunnel\" when dns.provider is \"cloudflare\", otherwise \"none\".",
-          "title": "Mode"
-        }
-      },
-      "title": "Ingress",
       "type": "object"
     },
     "K8sGateway": {
@@ -582,7 +573,7 @@
             }
           ],
           "default": null,
-          "description": "Defaults to \"github\", or \"none\" when ingress.mode is \"none\" or the wildcard certificate comes from the in-cluster CA.",
+          "description": "Defaults to \"github\", or \"none\" when gateways.external is not set or the wildcard certificate comes from the in-cluster CA.",
           "title": "Webhook Provider"
         },
         "known_hosts": {
@@ -688,15 +679,6 @@
     "domain": {
       "$ref": "#/$defs/Domain"
     },
-    "dns": {
-      "$ref": "#/$defs/Dns"
-    },
-    "ingress": {
-      "$ref": "#/$defs/Ingress",
-      "default": {
-        "mode": null
-      }
-    },
     "certs": {
       "$ref": "#/$defs/Certs",
       "default": {
@@ -724,6 +706,11 @@
     "addons": {
       "$ref": "#/$defs/Addons",
       "default": {
+        "cloudflare": {
+          "enabled": false,
+          "token": "",
+          "tunnel": false
+        },
         "k8s-gateway": {
           "enabled": false,
           "gateway": null
@@ -752,7 +739,7 @@
       "type": "array"
     }
   },
-  "required": ["network", "kubernetes", "gateways", "repository", "domain", "dns", "nodes"],
+  "required": ["network", "kubernetes", "gateways", "repository", "domain", "nodes"],
   "title": "cluster.toml",
   "type": "object"
 }

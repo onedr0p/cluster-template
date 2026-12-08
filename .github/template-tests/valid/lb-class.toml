@@ -17,11 +17,9 @@ external = { load_balancer_class = "io.cilium/node" }
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
-
-[ingress]
-mode = "direct"
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"

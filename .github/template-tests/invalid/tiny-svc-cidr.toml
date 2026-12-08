@@ -20,8 +20,10 @@ url = "https://github.com/onedr0p/cluster-template.git"
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [[nodes]]
 name = "k8s-0"

@@ -14,8 +14,10 @@ external = "10.10.10.251"
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"

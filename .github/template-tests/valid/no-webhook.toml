@@ -15,8 +15,10 @@ webhook_provider = "none"
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [addons.k8s-gateway]
 enabled = true

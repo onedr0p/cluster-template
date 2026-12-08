@@ -11,12 +11,6 @@ external = "10.10.10.251"
 [domain]
 name = "example.com"
 
-[dns]
-provider = "none"
-
-[ingress]
-mode = "direct"
-
 [certs]
 cluster_issuer = "acme-production"
 

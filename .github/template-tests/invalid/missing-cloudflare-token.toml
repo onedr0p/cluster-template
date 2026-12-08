@@ -1,5 +1,5 @@
-# Negative fixture: dns.provider "cloudflare" (the default) without a token.
-# Expected to be rejected by the Dns validator.
+# Negative fixture: the cloudflare add-on enabled without a token.
+# Expected to be rejected by the add-on's validator.
 [network]
 node_cidr = "10.10.10.0/24"
 
@@ -13,8 +13,8 @@ external = "10.10.10.251"
 [domain]
 name = "example.com"
 
-[dns]
-provider = "cloudflare"
+[addons.cloudflare]
+enabled = true
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"

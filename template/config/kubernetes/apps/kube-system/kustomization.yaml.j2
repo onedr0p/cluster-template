@@ -12,6 +12,6 @@ resources:
   - ./coredns/ks.yaml
   - ./metrics-server/ks.yaml
   - ./reloader/ks.yaml
-  #% for app in addon_apps('kube-system') %#
+  #% for app in addon_apps.get('kube-system', []) %#
   - ./#{ app }#/ks.yaml
   #% endfor %#

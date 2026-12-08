@@ -65,13 +65,13 @@ def test_kubelet_cluster_dns_matches_coredns_service():
 
 
 # A Git host reaches the webhook through envoy-external, which only exists
-# with an ingress mode; an internal-only cluster serves it on envoy-internal.
+# with gateways.external; an internal-only cluster serves it on envoy-internal.
 def test_flux_webhook_route_attaches_to_the_reachable_gateway():
     if config()["repository"]["webhook_provider"] == "none":
         pytest.skip("no webhook route without a webhook provider")
     (route,) = documents("kubernetes/apps/flux-system/flux-operator/instance/httproute.yaml", "HTTPRoute")
     gateways = documents("kubernetes/apps/network/envoy-gateway/app/envoy.yaml", "Gateway")
-    expected = "envoy-internal" if config()["ingress"]["mode"] == "none" else "envoy-external"
+    expected = "envoy-external" if config()["gateways"]["external"] else "envoy-internal"
     assert [ref["name"] for ref in route["spec"]["parentRefs"]] == [expected]
     assert expected in [gateway["metadata"]["name"] for gateway in gateways]
 
@@ -89,42 +89,44 @@ def test_deploy_key_follows_the_repository_scheme():
     assert release["spec"]["values"]["instance"]["sync"].get("pullSecret") == ("deploy-key" if ssh else None)
 
 
-# A custom issuer issues the wildcard Certificate, but it usually lives in a
-# Kustomization that depends on cert-manager, so cert-manager's health check
-# must name an issuer the template renders. The built-in issuer is derived
-# here independently of validate.py on purpose.
+# The issuer of an add-on or of the user lives in a Kustomization that
+# depends on cert-manager, so cert-manager's health check can only name the
+# internal CA. The issuer is derived here independently of validate.py on
+# purpose.
 def test_wildcard_certificate_issuer():
     custom = config()["certs"]["cluster_issuer"]
-    acme = config()["dns"]["provider"] == "cloudflare" and not custom
-    builtin = "letsencrypt-production" if acme else "internal-ca"
+    addon = "letsencrypt-production" if config()["addons"]["cloudflare"]["enabled"] else None
     app = "kubernetes/apps/cert-manager/cert-manager/app"
     rendered = [doc["metadata"]["name"] for doc in documents(f"{app}/clusterissuer.yaml", "ClusterIssuer")]
     (kustomization,) = documents("kubernetes/apps/cert-manager/cert-manager/ks.yaml", "Kustomization")
     checked = [check["name"] for check in kustomization["spec"]["healthChecks"] if check["kind"] == "ClusterIssuer"]
     (certificate,) = documents("kubernetes/apps/network/envoy-gateway/app/certificate.yaml", "Certificate")
-    assert checked == [builtin]
-    assert builtin in rendered
-    assert certificate["spec"]["issuerRef"]["name"] == (custom or builtin)
+    assert checked == ["internal-ca"]
+    assert "internal-ca" in rendered
+    assert certificate["spec"]["issuerRef"]["name"] == (custom or addon or "internal-ca")
 
 
-# Only cloudflare-dns (external-dns) publishes public records, so its
-# Kustomization and its CRD release need Cloudflare DNS and an ingress mode.
-def test_external_dns_follows_the_dns_provider():
-    expected = config()["dns"]["provider"] == "cloudflare" and config()["ingress"]["mode"] != "none"
-    (network,) = documents("kubernetes/apps/network/kustomization.yaml", "Kustomization")
-    with (REPO_ROOT / "bootstrap/helmfile/crds.yaml").open() as stream:
-        releases = [release["name"] for release in yaml.safe_load(stream)["releases"]]
-    assert ("./cloudflare-dns/ks.yaml" in network["resources"]) == expected
-    assert ("cloudflare-dns" in releases) == expected
+def is_rendered(namespace: str, app: str) -> bool:
+    (kustomization,) = documents(f"kubernetes/apps/{namespace}/kustomization.yaml", "Kustomization")
+    listed = f"./{app}/ks.yaml" in kustomization["resources"]
+    assert (REPO_ROOT / f"kubernetes/apps/{namespace}/{app}/ks.yaml").exists() == listed
+    return listed
 
 
 @pytest.mark.parametrize("name", ADDONS)
 def test_addon_rendered_only_when_enabled(name: str):
-    enabled = config()["addons"][name]["enabled"]
-    for namespace, app in apps(name):
-        (kustomization,) = documents(f"kubernetes/apps/{namespace}/kustomization.yaml", "Kustomization")
-        assert (REPO_ROOT / f"kubernetes/apps/{namespace}/{app}/ks.yaml").exists() == enabled
-        assert (f"./{app}/ks.yaml" in kustomization["resources"]) == enabled
+    rendered = [is_rendered(namespace, app) for namespace, app in apps(name)]
+    assert any(rendered) == config()["addons"][name]["enabled"]
+
+
+# cloudflare-dns only publishes the routes of envoy-external. These are
+# derived here independently of the add-on on purpose.
+def test_cloudflare_addon_apps():
+    addon = config()["addons"]["cloudflare"]
+    external = bool(config()["gateways"]["external"])
+    assert is_rendered("cert-manager", "cloudflare-issuer") == addon["enabled"]
+    assert is_rendered("network", "cloudflare-dns") == (addon["enabled"] and external)
+    assert is_rendered("network", "cloudflare-tunnel") == (addon["enabled"] and addon["tunnel"])
 
 
 # Pi-hole has no ownership records, so with policy sync ExternalDNS would
@@ -140,11 +142,18 @@ def test_pihole_dns_addon_never_syncs():
 
 
 # As base64 data: stringData would let Flux expand a '$' in the secret.
-@pytest.mark.parametrize("name", ["unifi-dns", "pihole-dns"])
-def test_dns_addon_secret_is_base64(name: str):
+@pytest.mark.parametrize(
+    ("name", "app"),
+    [
+        ("unifi-dns", "network/unifi-dns"),
+        ("pihole-dns", "network/pihole-dns"),
+        ("cloudflare", "cert-manager/cloudflare-issuer"),
+    ],
+)
+def test_addon_secret_is_base64(name: str, app: str):
     if not config()["addons"][name]["enabled"]:
         pytest.skip(f"the {name} add-on is disabled")
-    (secret,) = documents(f"kubernetes/apps/network/{name}/app/secret.sops.yaml", "Secret")
+    (secret,) = documents(f"kubernetes/apps/{app}/app/secret.sops.yaml", "Secret")
     assert "stringData" not in secret
 
 
