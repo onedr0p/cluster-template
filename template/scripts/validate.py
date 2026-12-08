@@ -284,6 +284,13 @@ class Repository(Model):
     )
     known_hosts: Stripped = ""
 
+    # ssh matches known_hosts entries by hostname, so the bundled keys of
+    # the providers that are not in use are inert.
+    @computed_field
+    @property
+    def all_known_hosts(self) -> str:
+        return "\n".join([*KNOWN_HOSTS.values(), self.known_hosts]).strip()
+
     # Single source for the deploy key Secret, its apply in bootstrap and the
     # flux-instance pullSecret: https:// repositories are cloned anonymously.
     @computed_field

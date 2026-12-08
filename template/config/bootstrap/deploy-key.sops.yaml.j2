@@ -11,10 +11,10 @@ metadata:
 stringData:
   identity: |
     #% filter indent(width=4, first=False) %#
-    #{ deploy_key() }#
+    #{ read_file('deploy.key') }#
     #% endfilter %#
   known_hosts: |
     #% filter indent(width=4, first=False) %#
-    #{ repository.known_hosts }#
+    #{ repository.all_known_hosts }#
     #% endfilter %#
 #% endif %#

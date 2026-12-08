@@ -54,6 +54,9 @@ def main() -> int:
     except validate.ConfigError as e:
         print(f"config validation failed:\n{e}", file=sys.stderr)
         return 1
+    if data["ingress"]["mode"] == "cloudflare-tunnel" and not Path("cloudflare-tunnel.json").is_file():
+        print("cloudflare-tunnel.json not found: see the README", file=sys.stderr)
+        return 1
     config = ts.load_settings(
         Config, ts.default_loaders(appname="makejinja", config_files=(Path("makejinja.toml"),))
     )
@@ -67,7 +70,7 @@ def main() -> int:
     }
     # makejinja renders an output path from the first input that has it, so
     # an add-on adds files to the core tree but cannot replace one.
-    makejinja(ts.evolve(config, inputs=(*config.inputs, *enabled)))
+    makejinja(ts.evolve(config, inputs=(*config.inputs, *enabled), data_vars=data))
     for path in secret_files():
         if is_encrypted(path):
             continue

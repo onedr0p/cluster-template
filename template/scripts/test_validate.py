@@ -18,7 +18,15 @@ import pytest
 import render
 import yaml
 from pydantic import ValidationError
-from validate import ADDONS, Config, ConfigError, format_errors, load, schema
+from validate import (
+    ADDONS,
+    KNOWN_HOSTS,
+    Config,
+    ConfigError,
+    format_errors,
+    load,
+    schema,
+)
 
 REPO_ROOT = Path(__file__).parents[2]
 VALID = sorted((REPO_ROOT / ".github/template-tests/valid").glob("*.toml"))
@@ -183,6 +191,15 @@ def test_override_rejected(fixture: str, key: str, value, reason: str):
     _load_raw(config_from(fixture))
     with pytest.raises(ConfigError, match=reason):
         _load_raw(config_from(fixture, **{key: value}))
+
+
+def test_deploy_key_pins_bundled_and_user_host_keys():
+    entry = f"git.example.com {KNOWN_HOST_KEY}"
+    repository = _load_raw(config_from("private.toml", **{"repository.known_hosts": entry})).repository
+    *bundled, last = repository.all_known_hosts.splitlines()
+    assert last == entry
+    assert {line.split()[0] for line in bundled} == set(KNOWN_HOSTS)
+    assert _load_raw(config_from("private.toml")).repository.all_known_hosts.splitlines() == bundled
 
 
 def test_ssh_port_on_bundled_host_needs_no_known_hosts():
