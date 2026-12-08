@@ -96,14 +96,18 @@ def test_deploy_key_follows_the_repository_scheme():
 def test_wildcard_certificate_issuer():
     custom = config()["certs"]["cluster_issuer"]
     addon = "letsencrypt-production" if config()["addons"]["cloudflare"]["enabled"] else None
-    app = "kubernetes/apps/cert-manager/cert-manager/app"
-    rendered = [doc["metadata"]["name"] for doc in documents(f"{app}/clusterissuer.yaml", "ClusterIssuer")]
+    rendered = [
+        doc["metadata"]["name"]
+        for path in sorted(REPO_ROOT.glob("kubernetes/apps/cert-manager/*/app/clusterissuer.yaml"))
+        for doc in documents(str(path.relative_to(REPO_ROOT)), "ClusterIssuer")
+    ]
     (kustomization,) = documents("kubernetes/apps/cert-manager/cert-manager/ks.yaml", "Kustomization")
     checked = [check["name"] for check in kustomization["spec"]["healthChecks"] if check["kind"] == "ClusterIssuer"]
     (certificate,) = documents("kubernetes/apps/network/envoy-gateway/app/certificate.yaml", "Certificate")
     assert checked == ["internal-ca"]
     assert "internal-ca" in rendered
     assert certificate["spec"]["issuerRef"]["name"] == (custom or addon or "internal-ca")
+    assert addon is None or addon in rendered
 
 
 def is_rendered(namespace: str, app: str) -> bool:

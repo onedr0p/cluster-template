@@ -47,14 +47,14 @@ hint = "Run `uv run --locked --no-dev template/scripts/validate.py cluster.toml`
 timeout = "2m"
 
 [doctor.checks.cloudflare-tunnel-json]
-description = "cloudflare-tunnel.json exists when ingress.mode is cloudflare-tunnel"
+description = "cloudflare-tunnel.json exists when the cloudflare add-on runs the tunnel"
 depends = ["cluster-toml-valid"]
 shell = "bash -euo pipefail -c"
 run = '''
-mode="$(uv run --quiet --locked --no-dev template/scripts/validate.py cluster.toml | jq -r .ingress.mode)"
-[ "$mode" != cloudflare-tunnel ] || test -f cloudflare-tunnel.json
+tunnel="$(uv run --quiet --locked --no-dev template/scripts/validate.py cluster.toml | jq -r '.addons.cloudflare | .enabled and .tunnel')"
+[ "$tunnel" != true ] || test -f cloudflare-tunnel.json
 '''
-hint = "Create the tunnel as described in the README, or set another ingress.mode in cluster.toml."
+hint = "Create the tunnel as described in the README, or remove `tunnel = true` from [addons.cloudflare] in cluster.toml."
 timeout = "2m"
 
 [doctor.checks.flux-webhook-token]

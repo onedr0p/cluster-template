@@ -48,6 +48,23 @@ def is_encrypted(path: Path) -> bool:
     return result.returncode == 0 and json.loads(result.stdout)["encrypted"]
 
 
+def encrypt(before: dict[Path, tuple[bytes, bytes]]) -> int:
+    for path in secret_files():
+        if is_encrypted(path):
+            continue
+        result = sops("encrypt", "--in-place", str(path))
+        if result.returncode != 0:
+            print(f"{path}: {result.stderr.decode(errors='replace')}", file=sys.stderr)
+            return 1
+        if path not in before:
+            continue
+        encrypted, content = before[path]
+        # The old file may hold other recipients or rules than .sops.yaml now.
+        if content == decrypt(path) and policy(encrypted) == policy(path.read_bytes()):
+            path.write_bytes(encrypted)
+    return 0
+
+
 def main() -> int:
     try:
         data = validate.load()
@@ -67,26 +84,14 @@ def main() -> int:
     }
     # makejinja renders an output path from the first input that has it, so
     # an add-on adds files to the core tree but cannot replace one.
-    status = 0
     try:
         makejinja(ts.evolve(config, inputs=(*config.inputs, *enabled), data_vars=data))
-    except FileNotFoundError as e:
-        # The secrets that makejinja rendered before this are still plain text.
+    except OSError as e:
         print(e, file=sys.stderr)
-        status = 1
-    for path in secret_files():
-        if is_encrypted(path):
-            continue
-        result = sops("encrypt", "--in-place", str(path))
-        if result.returncode != 0:
-            print(f"{path}: {result.stderr.decode(errors='replace')}", file=sys.stderr)
-            return 1
-        if path not in before:
-            continue
-        encrypted, content = before[path]
-        # The old file may hold other recipients or rules than .sops.yaml now.
-        if content == decrypt(path) and policy(encrypted) == policy(path.read_bytes()):
-            path.write_bytes(encrypted)
+        return 1
+    finally:
+        # A failed render leaves the secrets that it wrote in plain text.
+        status = encrypt(before)
     return status
 
 
