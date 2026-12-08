@@ -7,13 +7,9 @@ addr = "${E2E_PREFIX}.100"
 
 [gateways]
 internal = "${E2E_PREFIX}.101"
-dns      = "${E2E_PREFIX}.102"
 
 [domain]
 name = "e2e.example.com"
-
-[dns]
-provider = "none"
 
 [repository]
 url = "http://${E2E_GIT_HOST}:${E2E_GIT_PORT}/repo.git"
@@ -24,3 +20,10 @@ webhook_provider = "github"
 
 [talos]
 schematic_id = "${E2E_SCHEMATIC}"
+
+[addons.spegel]
+enabled = true
+
+[addons.k8s-gateway]
+enabled = true
+gateway = "${E2E_PREFIX}.102"

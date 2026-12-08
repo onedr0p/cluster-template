@@ -1,0 +1,18 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: spegel
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/spegel-org/helm-charts/spegel
+      ref:
+        tag: 0.8.2
+  interval: 1h
+  values:
+    spegel:
+      containerdRegistryConfigPath: /etc/cri/conf.d/hosts
+    serviceMonitor:
+      enabled: true

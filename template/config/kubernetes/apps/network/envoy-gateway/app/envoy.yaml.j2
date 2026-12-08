@@ -44,7 +44,7 @@ spec:
     kind: EnvoyProxy
     name: envoy
     namespace: network
-#% for name in (['external'] if ingress.mode != 'none' else []) + ['internal'] %#
+#% for name in (['external'] if gateways.external else []) + ['internal'] %#
 #% set gateway = gateways[name] %#
 #% if gateway.load_balancer_class %#
 ---
@@ -162,7 +162,7 @@ metadata:
     external-dns.kubernetes.io/controller: none
 spec:
   parentRefs:
-    #% if ingress.mode != 'none' %#
+    #% if gateways.external %#
     - name: envoy-external
       namespace: network
       sectionName: http

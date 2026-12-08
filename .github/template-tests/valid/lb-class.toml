@@ -12,20 +12,21 @@ announce = "none"
 
 [gateways]
 internal = { load_balancer_class = "tailscale" }
-dns = { load_balancer_class = "tailscale" }
 external = { load_balancer_class = "io.cilium/node" }
 
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
-
-[ingress]
-mode = "direct"
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"
+
+[addons.k8s-gateway]
+enabled = true
+gateway = { load_balancer_class = "tailscale" }
 
 [[nodes]]
 name = "k8s-0"

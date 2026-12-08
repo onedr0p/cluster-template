@@ -19,13 +19,6 @@ bases:
   - default.yaml
 
 releases:
-  #% if external_dns_enabled %#
-  - name: cloudflare-dns
-    namespace: network
-    inherit:
-      - template: default
-
-  #% endif %#
   - name: envoy-gateway
     namespace: network
     inherit:

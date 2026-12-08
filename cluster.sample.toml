@@ -8,8 +8,8 @@
 
 # The CIDR block your nodes' IPs come from. Every node's `address` and the
 # Kube API address must sit inside this range, and so must the gateway
-# addresses (internal/dns/external) when cilium.announce is "l2" (the
-# default without BGP).
+# addresses (internal, external, and the gateway of an add-on) when
+# cilium.announce is "l2" (the default without BGP).
 # REQUIRED. Example: "192.168.1.0/24"
 node_cidr = ""
 
@@ -43,7 +43,6 @@ node_cidr = ""
 # OPTIONAL. Leave empty ("") for no VLAN.
 
 # vlan_tag = ""
-
 
 # =============================================================================
 #    Cluster-internal control plane and overlay networks. The pod and service
@@ -101,7 +100,6 @@ addr = ""
 
 # tls_sans = ["mycluster.example.com"]
 
-
 # =============================================================================
 #    LoadBalancer IPs that Cilium hands out to the cluster's edge gateways.
 #    Each must be an unused address inside network.node_cidr (unless
@@ -123,7 +121,7 @@ addr = ""
 #    A Service's loadBalancerClass cannot be changed once it exists: to
 #    switch a running gateway between an address and a class (or between
 #    classes), delete its Service after the change and let it be recreated
-#    (envoy-<name> in the network namespace, or k8s-gateway for dns).
+#    (envoy-<name> in the network namespace).
 # =============================================================================
 [gateways]
 
@@ -132,19 +130,19 @@ addr = ""
 # REQUIRED.
 internal = ""
 
-# IP for `k8s_gateway`, which serves DNS for cluster-managed hostnames.
-# Point your home DNS server's conditional forwarder for domain.name
-# at this IP to enable split-DNS resolution from your LAN.
-# REQUIRED.
-dns = ""
-
-# IP for the `envoy-external` gateway — sits behind the ingress path (e.g.
-# the cloudflared tunnel) and handles traffic exposed to the public
+# IP for the `envoy-external` gateway, which handles traffic from the public
 # internet. HTTPRoutes that reference this gateway become reachable via
-# your public domain.
-# REQUIRED unless ingress.mode is "none" (internal-only cluster).
+# your public domain. To let the internet reach it, either set
+# `tunnel = true` in the cloudflare add-on, or forward TCP 443 (and
+# optionally 80) on your router to the gateway's address (its IP, or a node
+# IP with load_balancer_class "io.cilium/node"; with cilium.announce "bgp"
+# or "none" the router must route to it) and point an `external.<domain>`
+# DNS record at your WAN address (A record or DDNS CNAME) yourself. The
+# cloudflare add-on publishes the per-app records. Without it, create them
+# yourself (e.g. a `*.<domain>` CNAME to `external.<domain>`).
+# OPTIONAL. Leave it empty for an internal-only cluster: nothing is exposed
+# and apps are only reachable on your LAN via the internal gateway.
 external = ""
-
 
 # =============================================================================
 #    The Git repo Flux will sync from. This is the single source of truth
@@ -181,10 +179,11 @@ url = ""
 # Use "none" to skip the webhook entirely (e.g. your Git host cannot reach
 # the cluster); Flux then only polls on an interval.
 # Defaults to "none" when the webhook is only reachable on your LAN
-# (ingress.mode = "none") or served with the in-cluster CA's certificate,
-# which hosted Git providers reject. Set it explicitly for a Git host on
-# your LAN, which must resolve flux-webhook.<domain> through split DNS (see
-# gateways.dns) and, with dns.provider = "none", trust the internal CA.
+# (gateways.external is empty) or served with the in-cluster CA's
+# certificate, which hosted Git providers reject. Set it explicitly for a
+# Git host on your LAN, which must resolve flux-webhook.<domain> (see the
+# k8s-gateway, unifi-dns and pihole-dns add-ons) and trust the internal CA
+# when that CA issues the certificate.
 # OPTIONAL. Default: "github", or "none" as above.
 # Allowed: "github" | "gitlab" | "generic-hmac" | "none"
 
@@ -202,11 +201,10 @@ url = ""
 
 # known_hosts = ""
 
-
 # =============================================================================
 #    The domain your cluster's hostnames live under. Used for every rendered
 #    hostname (echo, flux-webhook, internal split DNS) and the wildcard
-#    certificate, regardless of DNS provider.
+#    certificate.
 # =============================================================================
 [domain]
 
@@ -214,65 +212,20 @@ url = ""
 # REQUIRED. Example: "example.com"
 name = ""
 
-
 # =============================================================================
-#    Public DNS authority and certificate issuance. With "cloudflare",
-#    external-dns publishes records automatically and cert-manager issues a
-#    Let's Encrypt wildcard via ACME DNS-01. With "none", nothing is
-#    published (you manage public records at your DNS host yourself) and
-#    the wildcard certificate is issued by an in-cluster self-signed CA.
-#    Either way, certs.cluster_issuer overrides the issuer.
-# =============================================================================
-[dns]
-
-# OPTIONAL. Default: "cloudflare". Allowed: "cloudflare" | "none"
-
-# provider = "cloudflare"
-
-# Cloudflare API token (NOT the global API key) with `Zone - DNS - Edit` and
-# `Account - Cloudflare Tunnel - Read` permissions, scoped to the zone
-# above. See the README for token creation steps.
-# REQUIRED when provider is "cloudflare"; must be empty otherwise.
-token = ""
-
-
-# =============================================================================
-#    How the public internet reaches the cluster's external gateway. With
-#    "cloudflare-tunnel", cloudflared connects outbound so no ports are
-#    forwarded (requires dns.provider = "cloudflare" and
-#    cloudflare-tunnel.json). With "direct", you forward TCP 443 (and
-#    optionally 80) on your router to the external gateway's address (its
-#    IP, or a node IP with load_balancer_class "io.cilium/node"; with
-#    cilium.announce "bgp" or "none" the router must route to it) and point an
-#    `external.<domain>` DNS record at your WAN address (A record or DDNS
-#    CNAME) yourself; per-app records are published automatically with
-#    dns.provider = "cloudflare", otherwise create them yourself (e.g. a
-#    `*.<domain>` CNAME to `external.<domain>`).
-#    With "none", nothing is exposed and apps are only reachable on your
-#    LAN via the internal gateway.
-# =============================================================================
-[ingress]
-
-# OPTIONAL. Default: "cloudflare-tunnel" when dns.provider is "cloudflare",
-# otherwise "none". Allowed: "cloudflare-tunnel" | "direct" | "none"
-
-# mode = "cloudflare-tunnel"
-
-
-# =============================================================================
-#    Certificate issuance. By default the wildcard certificate comes from
-#    Let's Encrypt (dns.provider = "cloudflare") or an in-cluster
-#    self-signed CA (dns.provider = "none"), which public clients will not
-#    trust. To use any other DNS host, name a ClusterIssuer you provide,
-#    e.g. an ACME issuer with any cert-manager-supported DNS-01 solver (the
-#    certificate is a wildcard, so HTTP-01 cannot issue it). Deploy it (and
-#    any solver webhook) through Flux yourself, e.g. in a Kustomization that
-#    depends on cert-manager; the template then renders no Let's Encrypt
-#    issuer. The internal CA issuer still renders for the cert-manager health
-#    check, not as a fallback. With dns.provider = "cloudflare" the token
-#    stays available to your issuer as Secret cert-manager/cert-manager-secret
-#    (key api-token). With ingress.mode = "cloudflare-tunnel", cloudflared
-#    verifies the gateway certificate, so use a publicly trusted issuer.
+#    Certificate issuance. By default the wildcard certificate comes from an
+#    in-cluster self-signed CA, which public clients will not trust. The
+#    cloudflare add-on issues it from Let's Encrypt instead. To use any
+#    other DNS host, name a ClusterIssuer you provide, e.g. an ACME issuer
+#    with any cert-manager-supported DNS-01 solver (the certificate is a
+#    wildcard, so HTTP-01 cannot issue it). Deploy it (and any solver
+#    webhook) through Flux yourself, e.g. in a Kustomization that depends on
+#    cert-manager. The internal CA issuer always renders, for the
+#    cert-manager health check and not as a fallback. With the cloudflare
+#    add-on, its issuer also still renders, and the token is available to
+#    your issuer as Secret cert-manager/cloudflare-issuer-secret (key
+#    api-token). With the Cloudflare tunnel, cloudflared verifies the
+#    gateway certificate, so use a publicly trusted issuer.
 #    Bootstrap does not wait for your issuer, so a missing or failing one
 #    only shows as a not-ready certificate: check
 #    `kubectl get clusterissuer` and `kubectl get certificate -A`.
@@ -282,7 +235,6 @@ token = ""
 # OPTIONAL. Default: unset. A Kubernetes resource name.
 
 # cluster_issuer = "letsencrypt-dns01"
-
 
 # =============================================================================
 #    CNI configuration. Defaults are sane for most homelab setups; touch
@@ -339,7 +291,6 @@ token = ""
 
 # node_asn = ""
 
-
 # =============================================================================
 #    Talos Image Factory settings shared by all nodes.
 # =============================================================================
@@ -350,6 +301,88 @@ token = ""
 # OPTIONAL if every node sets schematic_id itself.
 schematic_id = ""
 
+# =============================================================================
+#    Optional components, each configured in its own [addons.<name>] table.
+#    Every add-on is disabled unless its table sets enabled = true, and a
+#    disabled add-on renders nothing.
+#
+#    The cloudflare add-on is the public side of the cluster. Without it,
+#    you manage public DNS records at your DNS host yourself.
+#
+#    Your LAN resolves the hostnames of your HTTPRoutes through k8s-gateway,
+#    or through unifi-dns or pihole-dns. k8s-gateway cannot be enabled with
+#    either of the other two. With none of them, you create the DNS records
+#    on your LAN yourself.
+# =============================================================================
+
+# With Cloudflare, cert-manager issues the wildcard certificate from Let's
+# Encrypt through an ACME DNS-01 challenge (unless certs.cluster_issuer
+# names another issuer). When gateways.external is set, ExternalDNS also
+# publishes the hostnames of the HTTPRoutes on envoy-external.
+# With `tunnel = true`, cloudflared connects outbound to Cloudflare, so you
+# forward no ports on your router. The tunnel needs gateways.external and
+# the cloudflare-tunnel.json file (see the README).
+# `token` is a Cloudflare API token (NOT the global API key) with
+# `Zone - DNS - Edit` and `Account - Cloudflare Tunnel - Read` permissions,
+# scoped to the zone of domain.name. See the README for token creation steps.
+# OPTIONAL. Default: false. When enabled, token is REQUIRED.
+
+# [addons.cloudflare]
+# enabled = true
+# token = ""
+# tunnel = true
+
+# Spegel mirrors container images between nodes, so an image one node has
+# already pulled is not downloaded again by the next. Only useful on a
+# cluster with more than one node.
+# REF: https://spegel.dev/
+# OPTIONAL. Default: false
+
+# [addons.spegel]
+# enabled = true
+
+# k8s_gateway serves DNS for the hostnames of your HTTPRoutes from inside
+# the cluster. Point your home DNS server's conditional forwarder for
+# domain.name at `gateway` to enable split-DNS resolution from your LAN.
+# `gateway` is an unused IP or a load_balancer_class, with the same rules
+# as [gateways]; its Service is k8s-gateway in the network namespace.
+# OPTIONAL. Default: false. When enabled, gateway is REQUIRED.
+
+# [addons.k8s-gateway]
+# enabled = true
+# gateway = ""
+
+# ExternalDNS writes the hostnames of your HTTPRoutes to your UniFi
+# controller, so your devices resolve them with no split DNS forwarder.
+# Routes on envoy-external also resolve to that gateway's own address on
+# your LAN. A wildcard hostname and a route that is attached to both
+# gateways are not supported.
+# Needs a console with UniFi OS 5.x and UniFi Network 9.0.0, or newer. `url`
+# is the console: a scheme, a host and an optional port, with no path.
+# `api_key` is an API key (Settings, Control Plane, Integrations). TLS
+# verification of the console is off.
+# REF: https://github.com/home-operations/external-dns-unifi-webhook
+# OPTIONAL. Default: false. When enabled, url and api_key are REQUIRED.
+
+# [addons.unifi-dns]
+# enabled = true
+# url = "https://192.168.1.1"
+# api_key = ""
+
+# The same as unifi-dns, for a Pi-hole. Records are added and updated but
+# never deleted, because Pi-hole cannot mark which records ExternalDNS owns.
+# For the same reason, a record that you made in Pi-hole is replaced when a
+# route has the same hostname.
+# Needs Pi-hole 6.0 or newer. `url` is the web server: a scheme, a host and
+# an optional port, with no path. `password` is its password; a Pi-hole
+# without a password is not supported.
+# REF: https://github.com/kubernetes-sigs/external-dns/blob/v0.24.0/docs/tutorials/pihole.md
+# OPTIONAL. Default: false. When enabled, url and password are REQUIRED.
+
+# [addons.pihole-dns]
+# enabled = true
+# url = "http://192.168.1.2"
+# password = ""
 
 # =============================================================================
 #    One [[nodes]] table per physical machine or VM in the cluster. At least

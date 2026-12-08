@@ -28,24 +28,12 @@ releases:
     inherit:
       - template: default
     needs: ["kube-system/cilium"]
-  #% if spegel.enabled %#
-
-  - name: spegel
-    namespace: kube-system
-    inherit:
-      - template: default
-    needs: ["kube-system/coredns"]
-  #% endif %#
 
   - name: cert-manager
     namespace: cert-manager
     inherit:
       - template: default
-    #% if spegel.enabled %#
-    needs: ["kube-system/spegel"]
-    #% else %#
     needs: ["kube-system/coredns"]
-    #% endif %#
 
   - name: flux-operator
     namespace: flux-system

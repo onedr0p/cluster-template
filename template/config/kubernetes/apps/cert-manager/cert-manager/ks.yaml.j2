@@ -1,4 +1,3 @@
-#| Not cluster_issuer: a custom issuer in a dependent Kustomization would deadlock. #|
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -12,7 +11,7 @@ spec:
       namespace: cert-manager
     - apiVersion: cert-manager.io/v1
       kind: ClusterIssuer
-      name: #{ builtin_issuer }#
+      name: internal-ca
   healthCheckExprs:
     - apiVersion: cert-manager.io/v1
       kind: ClusterIssuer

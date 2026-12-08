@@ -1,0 +1,36 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app pihole-dns
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/home-operations/charts-mirror/external-dns
+      ref:
+        tag: 1.24.0
+  interval: 1h
+  values:
+    fullnameOverride: *app
+    provider:
+      name: pihole
+    env:
+      - name: EXTERNAL_DNS_PIHOLE_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: &secret pihole-dns-secret
+            key: password
+    extraArgs:
+      - "--pihole-server=#{ addons['pihole-dns'].url }#"
+    triggerLoopOnEvent: true
+    # Pi-hole stores no TXT ownership records: with policy sync, ExternalDNS
+    # would delete every record of the domain that it did not create.
+    registry: noop
+    policy: upsert-only
+    sources: ["gateway-httproute", "service"]
+    domainFilters: ["${SECRET_DOMAIN}"]
+    serviceMonitor:
+      enabled: true
+    podAnnotations:
+      secret.reloader.stakater.com/reload: *secret

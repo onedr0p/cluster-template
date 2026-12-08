@@ -1,15 +1,13 @@
 import base64
-import json
 import re
 from pathlib import Path
-from typing import Any
 
+import addons
 import makejinja
 import validate
 
 
-# Return the stripped contents of file_path, rejecting a missing or empty file
-def _read_stripped(file_path: str) -> str:
+def read_file(file_path: str) -> str:
     try:
         content = Path(file_path).read_text().strip()
     except FileNotFoundError:
@@ -19,107 +17,53 @@ def _read_stripped(file_path: str) -> str:
     return content
 
 
-# Return the parsed contents of a JSON file
-def _read_json(file_path: str) -> dict[str, Any]:
-    try:
-        return json.loads(_read_stripped(file_path))
-    except json.JSONDecodeError:
-        raise ValueError(f"Could not decode JSON file: {file_path}") from None
+def _age_key(kind: str, pattern: str) -> str:
+    match = re.search(pattern, read_file("age.key"))
+    if not match:
+        raise ValueError(f"Could not find the {kind} key in age.key")
+    return match.group(1)
 
 
-# Return the age public or private key from age.key
-def age_key(key_type: str, file_path: str = 'age.key') -> str:
-    file_content = _read_stripped(file_path)
-    if key_type == 'public':
-        # Matches both classic (age1...) and post-quantum (age1pq1...) recipients
-        key_match = re.search(r"# public key: (age1[\w]+)", file_content)
-        if not key_match:
-            raise ValueError("Could not find public key in the age key file.")
-        return key_match.group(1)
-    elif key_type == 'private':
-        # (?:PQ-)? matches post-quantum identities (AGE-SECRET-KEY-PQ-1...) as well as classic ones
-        key_match = re.search(r"(AGE-SECRET-KEY-(?:PQ-)?1[\w]+)", file_content)
-        if not key_match:
-            raise ValueError("Could not find private key in the age key file.")
-        return key_match.group(1)
-    else:
-        raise ValueError("Invalid key type. Use 'public' or 'private'.")
+# Both patterns also match the post-quantum form: age1pq1... and
+# AGE-SECRET-KEY-PQ-1...
+def age_public_key() -> str:
+    return _age_key("public", r"# public key: (age1\w+)")
 
 
-# Return cloudflare tunnel fields from cloudflare-tunnel.json
-def cloudflare_tunnel_id(file_path: str = 'cloudflare-tunnel.json') -> str:
-    data = _read_json(file_path)
-    tunnel_id = data.get("TunnelID")
-    if tunnel_id is None:
-        raise KeyError(f"Missing 'TunnelID' key in {file_path}")
-    if not tunnel_id:
-        raise ValueError(f"'TunnelID' is empty in {file_path}")
-    return tunnel_id
+def age_private_key() -> str:
+    return _age_key("private", r"(AGE-SECRET-KEY-(?:PQ-)?1\w+)")
 
 
-# Return cloudflare tunnel fields from cloudflare-tunnel.json in TUNNEL_TOKEN format
-def cloudflare_tunnel_secret(file_path: str = 'cloudflare-tunnel.json') -> str:
-    data = _read_json(file_path)
-    for field in ("AccountTag", "TunnelID", "TunnelSecret"):
-        if field not in data:
-            raise KeyError(f"Missing '{field}' key in {file_path}")
-        if not data[field]:
-            raise ValueError(f"'{field}' is empty in {file_path}")
-    transformed_data = {
-        "a": data["AccountTag"],
-        "t": data["TunnelID"],
-        "s": data["TunnelSecret"]
-    }
-    json_string = json.dumps(transformed_data, separators=(',', ':'))
-    return base64.b64encode(json_string.encode('utf-8')).decode('utf-8')
-
-
-# Return the Flux deploy key from deploy.key
-def deploy_key(file_path: str = 'deploy.key') -> str:
-    return _read_stripped(file_path)
-
-
-# Return the Flux webhook token from flux-webhook-token.txt
-def webhook_token(file_path: str = 'flux-webhook-token.txt') -> str:
-    return _read_stripped(file_path)
-
-
-CONFIG_FILE = 'cluster.toml'
-
-
-# makejinja adds import_paths (this directory) to sys.path, and both
-# makejinja and pydantic come from the uv project environment, so the
-# validator runs in-process.
-def validate_config() -> dict[str, Any]:
-    try:
-        return validate.load(CONFIG_FILE)
-    except validate.ConfigError as e:
-        raise RuntimeError(f"config validation failed:\n{e}") from None
+def b64encode(value: str) -> str:
+    return base64.b64encode(value.encode()).decode()
 
 
 class Plugin(makejinja.plugin.Plugin):
-    def data(self) -> makejinja.plugin.Data:
-        data = validate_config()
-        if (
-            data['ingress']['mode'] == 'cloudflare-tunnel'
-            and not Path('cloudflare-tunnel.json').is_file()
-        ):
-            raise RuntimeError('cloudflare-tunnel.json not found — see README')
-        # The deploy key secret always pins every bundled provider host key
-        # (entries are matched per-hostname, so unused ones are inert);
-        # user-supplied entries for self-hosted git servers are appended.
-        repository = data['repository']
-        repository['known_hosts'] = '\n'.join(
-            [*validate.KNOWN_HOSTS.values(), repository['known_hosts']]
-        ).strip()
-        return data
+    def __init__(self, data: makejinja.plugin.Data) -> None:
+        self.apps = data["addon_apps"]
+        self.addons = [
+            validate.ADDONS[name] for name, addon in data["addons"].items() if addon["enabled"]
+        ]
 
+    # False for a path in an app that its add-on skips: makejinja takes the
+    # config/ directory of an add-on as one input.
+    def rendered(self, path: Path) -> bool:
+        if not path.is_relative_to(addons.ADDONS_DIR):
+            return True
+        # <name>/config/kubernetes/apps/<namespace>/<app>/...
+        parts = path.relative_to(addons.ADDONS_DIR).parts
+        return len(parts) < 6 or parts[5] in self.apps.get(parts[4], [])
+
+    def path_filters(self) -> makejinja.plugin.PathFilters:
+        return [self.rendered]
+
+    def filters(self) -> makejinja.plugin.Filters:
+        return [b64encode]
 
     def functions(self) -> makejinja.plugin.Functions:
         return [
-            age_key,
-            cloudflare_tunnel_id,
-            cloudflare_tunnel_secret,
-            deploy_key,
-            webhook_token
+            age_public_key,
+            age_private_key,
+            read_file,
+            *(function for addon in self.addons for function in addon.functions),
         ]

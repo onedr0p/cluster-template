@@ -1,6 +1,62 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "Addon": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "Addon",
+      "type": "object"
+    },
+    "Addons": {
+      "additionalProperties": false,
+      "properties": {
+        "cloudflare": {
+          "$ref": "#/$defs/Cloudflare",
+          "default": {
+            "enabled": false,
+            "token": "",
+            "tunnel": false
+          }
+        },
+        "k8s-gateway": {
+          "$ref": "#/$defs/K8sGateway",
+          "default": {
+            "enabled": false,
+            "gateway": null
+          }
+        },
+        "pihole-dns": {
+          "$ref": "#/$defs/PiholeDns",
+          "default": {
+            "enabled": false,
+            "url": "",
+            "password": ""
+          }
+        },
+        "spegel": {
+          "$ref": "#/$defs/Addon",
+          "default": {
+            "enabled": false
+          }
+        },
+        "unifi-dns": {
+          "$ref": "#/$defs/UnifiDns",
+          "default": {
+            "enabled": false,
+            "url": "",
+            "api_key": ""
+          }
+        }
+      },
+      "title": "Addons",
+      "type": "object"
+    },
     "Api": {
       "additionalProperties": false,
       "properties": {
@@ -161,22 +217,26 @@
       "title": "Cilium",
       "type": "object"
     },
-    "Dns": {
+    "Cloudflare": {
       "additionalProperties": false,
       "properties": {
-        "provider": {
-          "default": "cloudflare",
-          "enum": ["cloudflare", "none"],
-          "title": "Provider",
-          "type": "string"
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
         },
         "token": {
           "default": "",
           "title": "Token",
           "type": "string"
+        },
+        "tunnel": {
+          "default": false,
+          "title": "Tunnel",
+          "type": "boolean"
         }
       },
-      "title": "Dns",
+      "title": "Cloudflare",
       "type": "object"
     },
     "Domain": {
@@ -253,37 +313,29 @@
         "internal": {
           "$ref": "#/$defs/GatewaySpec"
         },
-        "dns": {
-          "$ref": "#/$defs/GatewaySpec"
-        },
         "external": {
           "$ref": "#/$defs/OptionalGatewaySpec",
           "default": null
         }
       },
-      "required": ["internal", "dns"],
+      "required": ["internal"],
       "title": "Gateways",
       "type": "object"
     },
-    "Ingress": {
+    "K8sGateway": {
       "additionalProperties": false,
       "properties": {
-        "mode": {
-          "anyOf": [
-            {
-              "enum": ["cloudflare-tunnel", "direct", "none"],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Defaults to \"cloudflare-tunnel\" when dns.provider is \"cloudflare\", otherwise \"none\".",
-          "title": "Mode"
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "gateway": {
+          "$ref": "#/$defs/OptionalGatewaySpec",
+          "default": null
         }
       },
-      "title": "Ingress",
+      "title": "K8sGateway",
       "type": "object"
     },
     "K8sName": {
@@ -473,6 +525,29 @@
         }
       ]
     },
+    "PiholeDns": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "",
+          "pattern": "^(https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?)?$",
+          "title": "Url",
+          "type": "string"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        }
+      },
+      "title": "PiholeDns",
+      "type": "object"
+    },
     "Repository": {
       "additionalProperties": false,
       "properties": {
@@ -498,7 +573,7 @@
             }
           ],
           "default": null,
-          "description": "Defaults to \"github\", or \"none\" when ingress.mode is \"none\" or the wildcard certificate comes from the in-cluster CA.",
+          "description": "Defaults to \"github\", or \"none\" when gateways.external is not set or the wildcard certificate comes from the in-cluster CA.",
           "title": "Webhook Provider"
         },
         "known_hosts": {
@@ -528,25 +603,6 @@
       "pattern": "^[0-9a-f]{64}$",
       "type": "string"
     },
-    "Spegel": {
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Enabled"
-        }
-      },
-      "title": "Spegel",
-      "type": "object"
-    },
     "Talos": {
       "additionalProperties": false,
       "properties": {
@@ -567,6 +623,29 @@
         }
       },
       "title": "Talos",
+      "type": "object"
+    },
+    "UnifiDns": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "",
+          "pattern": "^(https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?)?$",
+          "title": "Url",
+          "type": "string"
+        },
+        "api_key": {
+          "default": "",
+          "title": "Api Key",
+          "type": "string"
+        }
+      },
+      "title": "UnifiDns",
       "type": "object"
     },
     "VlanTag": {
@@ -600,15 +679,6 @@
     "domain": {
       "$ref": "#/$defs/Domain"
     },
-    "dns": {
-      "$ref": "#/$defs/Dns"
-    },
-    "ingress": {
-      "$ref": "#/$defs/Ingress",
-      "default": {
-        "mode": null
-      }
-    },
     "certs": {
       "$ref": "#/$defs/Certs",
       "default": {
@@ -633,10 +703,31 @@
         "schematic_id": null
       }
     },
-    "spegel": {
-      "$ref": "#/$defs/Spegel",
+    "addons": {
+      "$ref": "#/$defs/Addons",
       "default": {
-        "enabled": null
+        "cloudflare": {
+          "enabled": false,
+          "token": "",
+          "tunnel": false
+        },
+        "k8s-gateway": {
+          "enabled": false,
+          "gateway": null
+        },
+        "pihole-dns": {
+          "enabled": false,
+          "password": "",
+          "url": ""
+        },
+        "spegel": {
+          "enabled": false
+        },
+        "unifi-dns": {
+          "api_key": "",
+          "enabled": false,
+          "url": ""
+        }
       }
     },
     "nodes": {
@@ -648,7 +739,7 @@
       "type": "array"
     }
   },
-  "required": ["network", "kubernetes", "gateways", "repository", "domain", "dns", "nodes"],
+  "required": ["network", "kubernetes", "gateways", "repository", "domain", "nodes"],
   "title": "cluster.toml",
   "type": "object"
 }

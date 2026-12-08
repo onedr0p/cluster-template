@@ -1,5 +1,5 @@
-# Negative fixture: cloudflare-tunnel ingress without gateways.external.
-# Expected to be rejected by the Config cross-check.
+# Negative fixture: the cloudflare tunnel without gateways.external.
+# Expected to be rejected by the add-on's check_config.
 [network]
 node_cidr = "10.10.10.0/24"
 
@@ -8,13 +8,14 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"

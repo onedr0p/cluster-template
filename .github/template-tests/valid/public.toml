@@ -16,7 +16,6 @@ tls_sans = ["example.com"]
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = "10.10.10.251"
 
 [repository]
@@ -26,8 +25,10 @@ branch = "main"
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
 
 [cilium]
 loadbalancer_mode = "dsr"
@@ -39,6 +40,14 @@ node_asn = "64514"
 
 [talos]
 schematic_id = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
+
+[addons.spegel]
+enabled = true
+
+[addons.unifi-dns]
+enabled = true
+url = "https://10.10.10.1"
+api_key = "fake"
 
 [[nodes]]
 name = "k8s-0"

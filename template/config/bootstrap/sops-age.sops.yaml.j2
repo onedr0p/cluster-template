@@ -5,4 +5,4 @@ metadata:
   name: sops-age
   namespace: flux-system
 stringData:
-  age.agekey: "#{ age_key('private') }#"
+  age.agekey: "#{ age_private_key() }#"

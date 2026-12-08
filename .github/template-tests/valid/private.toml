@@ -6,7 +6,6 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = "10.10.10.251"
 
 [repository]
@@ -15,8 +14,14 @@ url = "ssh://git@github.com/onedr0p/cluster-template.git"
 [domain]
 name = "example.com"
 
-[dns]
+[addons.cloudflare]
+enabled = true
 token = "fake"
+tunnel = true
+
+[addons.k8s-gateway]
+enabled = true
+gateway = "10.10.10.253"
 
 [[nodes]]
 name = "k8s-0"

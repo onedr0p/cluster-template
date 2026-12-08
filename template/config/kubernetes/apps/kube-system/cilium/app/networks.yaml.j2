@@ -17,7 +17,7 @@ spec:
       - { key: io.kubernetes.service.namespace, operator: In, values: ["network"] }
       - key: io.kubernetes.service.name
         operator: In
-        values: ["envoy-external", "envoy-internal", "k8s-gateway"]
+        values: #{ gateway_services | tojson }#
   blocks:
     #% for address in gateway_addresses %#
     - cidr: "#{ address }#/32"
