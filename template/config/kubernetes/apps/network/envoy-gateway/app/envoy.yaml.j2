@@ -49,17 +49,23 @@ spec:
 #% if gateway.load_balancer_class %#
 ---
 # Merged onto the GatewayClass EnvoyProxy to set the Service's
-# loadBalancerClass for this gateway only.
+# loadBalancerClass for this gateway only. The API server fills in this
+# object's CRD defaults (log level warn, externalTrafficPolicy Local) and
+# those win the merge, so repeat the GatewayClass values here.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyProxy
 metadata:
   name: envoy-#{ name }#
 spec:
   mergeType: StrategicMerge
+  logging:
+    level:
+      default: info
   provider:
     type: Kubernetes
     kubernetes:
       envoyService:
+        externalTrafficPolicy: Cluster
         loadBalancerClass: "#{ gateway.load_balancer_class }#"
         #% if gateway.node_ports %#
         allocateLoadBalancerNodePorts: true
