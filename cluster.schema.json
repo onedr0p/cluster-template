@@ -1,6 +1,54 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
+    "Addon": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "Addon",
+      "type": "object"
+    },
+    "Addons": {
+      "additionalProperties": false,
+      "properties": {
+        "k8s-gateway": {
+          "$ref": "#/$defs/K8sGateway",
+          "default": {
+            "enabled": false,
+            "gateway": null
+          }
+        },
+        "pihole-dns": {
+          "$ref": "#/$defs/PiholeDns",
+          "default": {
+            "enabled": false,
+            "url": "",
+            "password": ""
+          }
+        },
+        "spegel": {
+          "$ref": "#/$defs/Addon",
+          "default": {
+            "enabled": false
+          }
+        },
+        "unifi-dns": {
+          "$ref": "#/$defs/UnifiDns",
+          "default": {
+            "enabled": false,
+            "url": "",
+            "api_key": ""
+          }
+        }
+      },
+      "title": "Addons",
+      "type": "object"
+    },
     "Api": {
       "additionalProperties": false,
       "properties": {
@@ -253,15 +301,12 @@
         "internal": {
           "$ref": "#/$defs/GatewaySpec"
         },
-        "dns": {
-          "$ref": "#/$defs/GatewaySpec"
-        },
         "external": {
           "$ref": "#/$defs/OptionalGatewaySpec",
           "default": null
         }
       },
-      "required": ["internal", "dns"],
+      "required": ["internal"],
       "title": "Gateways",
       "type": "object"
     },
@@ -284,6 +329,22 @@
         }
       },
       "title": "Ingress",
+      "type": "object"
+    },
+    "K8sGateway": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "gateway": {
+          "$ref": "#/$defs/OptionalGatewaySpec",
+          "default": null
+        }
+      },
+      "title": "K8sGateway",
       "type": "object"
     },
     "K8sName": {
@@ -473,6 +534,29 @@
         }
       ]
     },
+    "PiholeDns": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "",
+          "pattern": "^(https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?)?$",
+          "title": "Url",
+          "type": "string"
+        },
+        "password": {
+          "default": "",
+          "title": "Password",
+          "type": "string"
+        }
+      },
+      "title": "PiholeDns",
+      "type": "object"
+    },
     "Repository": {
       "additionalProperties": false,
       "properties": {
@@ -528,25 +612,6 @@
       "pattern": "^[0-9a-f]{64}$",
       "type": "string"
     },
-    "Spegel": {
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "anyOf": [
-            {
-              "type": "boolean"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Enabled"
-        }
-      },
-      "title": "Spegel",
-      "type": "object"
-    },
     "Talos": {
       "additionalProperties": false,
       "properties": {
@@ -567,6 +632,29 @@
         }
       },
       "title": "Talos",
+      "type": "object"
+    },
+    "UnifiDns": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "url": {
+          "default": "",
+          "pattern": "^(https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?)?$",
+          "title": "Url",
+          "type": "string"
+        },
+        "api_key": {
+          "default": "",
+          "title": "Api Key",
+          "type": "string"
+        }
+      },
+      "title": "UnifiDns",
       "type": "object"
     },
     "VlanTag": {
@@ -633,10 +721,26 @@
         "schematic_id": null
       }
     },
-    "spegel": {
-      "$ref": "#/$defs/Spegel",
+    "addons": {
+      "$ref": "#/$defs/Addons",
       "default": {
-        "enabled": null
+        "k8s-gateway": {
+          "enabled": false,
+          "gateway": null
+        },
+        "pihole-dns": {
+          "enabled": false,
+          "password": "",
+          "url": ""
+        },
+        "spegel": {
+          "enabled": false
+        },
+        "unifi-dns": {
+          "api_key": "",
+          "enabled": false,
+          "url": ""
+        }
       }
     },
     "nodes": {

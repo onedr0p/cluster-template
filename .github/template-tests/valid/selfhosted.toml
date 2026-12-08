@@ -6,7 +6,6 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = "10.10.10.251"
 
 [repository]
@@ -21,6 +20,10 @@ name = "example.com"
 
 [dns]
 token = "fake"
+
+[addons.k8s-gateway]
+enabled = true
+gateway = "10.10.10.253"
 
 [[nodes]]
 name = "k8s-0"

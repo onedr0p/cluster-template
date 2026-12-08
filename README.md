@@ -9,7 +9,8 @@ At its core, this project uses [makejinja](https://github.com/mirkolenz/makejinj
 A Kubernetes cluster deployed with [Talos Linux](https://github.com/siderolabs/talos) and an opinionated implementation of [Flux](https://github.com/fluxcd/flux2) syncing from the Git provider of your choice (GitHub, GitLab, Gitea, Forgejo, Codeberg or self-hosted), [sops](https://github.com/getsops/sops) to manage secrets and [cloudflared](https://github.com/cloudflare/cloudflared) to access applications external to your local network.
 
 - **Required:** Some knowledge of [Containers](https://opencontainers.org/), [YAML](https://noyaml.com/), [Git](https://git-scm.com/), and a **domain**. Exposing apps to the public internet requires a **Cloudflare account**; internal-only clusters don't.
-- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [spegel](https://github.com/spegel-org/spegel), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway), [envoy-gateway](https://github.com/envoyproxy/gateway), [external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared) for DNS and ingress.
+- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [envoy-gateway](https://github.com/envoyproxy/gateway), [external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared) for DNS and ingress.
+- **Optional add-ons:** [spegel](https://github.com/spegel-org/spegel), and for home DNS either [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) or [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi or Pi-hole. See [Add-ons](#add-ons).
 
 **Other features include:**
 
@@ -163,7 +164,7 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
     mise run //bootstrap:talos
     ```
 
-2. Install cilium, coredns, spegel (multi-node clusters), cert-manager, flux and sync the cluster to the repository state:
+2. Install cilium, coredns, cert-manager, flux and sync the cluster to the repository state:
 
     ```sh
     mise run //bootstrap:apps
@@ -209,8 +210,10 @@ These guidelines are a baseline, not a guarantee: **test and benchmark** your ha
     📍 _The variables are only placeholders, replace them with your actual values_
 
     ```sh
-    dig @${gateways_dns} echo.${domain_name}
+    dig @${dns_server} echo.${domain_name}
     ```
+
+    `${dns_server}` is the `gateway` address of the `k8s-gateway` add-on, your UniFi controller with the `unifi-dns` add-on, or your Pi-hole with the `pihole-dns` add-on. If you enabled none of them, create the record on your home DNS server first (see [Home DNS](#-home-dns)) and use that server.
 
 5. Check the status of your wildcard `Certificate`:
 
@@ -232,7 +235,10 @@ With `dns.provider = "cloudflare"`, the `cloudflare-dns` application ([external-
 > [!TIP]
 > Use the `envoy-internal` gateway on `HTTPRoutes` to make applications private to your network. If you're having trouble with internal DNS resolution check out [this](https://github.com/onedr0p/cluster-template/discussions/719) GitHub discussion.
 
-`k8s_gateway` will provide DNS resolution to external Kubernetes resources (i.e. points of entry to the cluster) from any device that uses your home DNS server. For this to work, your home DNS server must be configured to forward DNS queries for `${domain_name}` to `${gateways_dns}` instead of the upstream DNS server(s) it normally uses. This is a form of **split DNS** (aka split-horizon DNS / conditional forwarding).
+Devices on your network resolve the hostnames of your applications through an [add-on](#add-ons). You cannot enable `k8s-gateway` together with `unifi-dns` or `pihole-dns`. If you enable none of them, create the DNS records on your home DNS server yourself.
+
+- **`k8s-gateway`:** `k8s_gateway` will provide DNS resolution to external Kubernetes resources (i.e. points of entry to the cluster) from any device that uses your home DNS server. For this to work, your home DNS server must be configured to forward DNS queries for `${domain_name}` to the add-on's `gateway` address instead of the upstream DNS server(s) it normally uses. This is a form of **split DNS** (aka split-horizon DNS / conditional forwarding).
+- **`unifi-dns` or `pihole-dns`:** [external-dns](https://github.com/kubernetes-sigs/external-dns) writes the records to your UniFi controller or your Pi-hole. If that device is your home DNS server, it needs no other configuration.
 
 _... Nothing working? That is expected, this is DNS after all!_
 
@@ -501,6 +507,17 @@ Resolving problems that you have could take some tweaking of your YAML manifests
 
 There's a lot to absorb here, especially if you're new to these tools, so take time to learn how the components fit together and read their documentation. This shouldn't be a production environment yet: experiment, break things intentionally, and challenge yourself to fix them. Below are some optional considerations you may want to explore.
 
+### Add-ons
+
+An add-on is an optional application that the template renders only when you enable it, and Flux installs it. Each add-on has an `[addons.<name>]` table in `cluster.toml`. To enable an add-on, set `enabled = true` in its table and run `mise run configure`. Enable the add-ons that you want before you run `mise run //template:tidy`, because the template renders nothing after that task. The `configure` task does not delete files, so when you disable an add-on, delete its rendered files yourself, for example `kubernetes/apps/kube-system/spegel`.
+
+- [spegel](https://github.com/spegel-org/spegel) (`[addons.spegel]`) mirrors container images between nodes.
+- [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) (`[addons.k8s-gateway]`) serves DNS for the hostnames of your `HTTPRoutes` from inside the cluster. See [Home DNS](#-home-dns).
+- [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi (`[addons.unifi-dns]`) writes the hostnames of your `HTTPRoutes` to the DNS of a UniFi controller. You cannot enable it together with `k8s-gateway`.
+- [external-dns](https://github.com/kubernetes-sigs/external-dns) for Pi-hole (`[addons.pihole-dns]`) does the same for a Pi-hole. You cannot enable it together with `k8s-gateway`.
+
+Each add-on is one directory in `template/addons`. The applications in its `config/kubernetes/apps` directory render on top of `template/config`. An optional `addon.py` file adds fields to the `cluster.toml` table, or names the add-ons that this add-on requires or conflicts with. If a required add-on is not enabled, or two enabled add-ons conflict, `mise run configure` fails and names them.
+
 ### Applications
 
 When you add an application, copy an existing `ks.yaml` such as `kubernetes/apps/default/echo/ks.yaml`. Each Flux `Kustomization` must set `spec.patches`, even as `patches: []`, because Flux adds the `HelmRelease` defaults to this list. If one `Kustomization` omits it, the `flux-system` Kustomization fails to build and Flux does not apply changes under `kubernetes/apps`. The error is `add operation does not apply: doc is missing path: "/spec/patches/0": missing value`.
@@ -511,10 +528,8 @@ If an application uses a CRD that another application adds in the same commit, i
 
 ### DNS
 
-The template uses [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) to serve DNS for your applications from inside the cluster. To offload that to your router or another device, consider [external-dns](https://github.com/kubernetes-sigs/external-dns) (which the template already uses for Cloudflare) with a home DNS provider such as:
+The `k8s-gateway`, `unifi-dns` and `pihole-dns` [add-ons](#add-ons) cover `k8s_gateway`, UniFi and Pi-hole. For another home DNS server, consider your own [external-dns](https://github.com/kubernetes-sigs/external-dns) instance with a provider such as:
 
-- [Pi-hole](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/pihole.md)
-- [UniFi](https://github.com/kashalls/external-dns-unifi-webhook)
 - [Adguard Home](https://github.com/muhlba91/external-dns-provider-adguard)
 - [Bind](https://github.com/kubernetes-sigs/external-dns/blob/master/docs/tutorials/rfc2136.md)
 

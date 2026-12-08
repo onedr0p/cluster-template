@@ -1,3 +1,4 @@
+#% set gateway = addons['k8s-gateway'].gateway %#
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -22,23 +23,23 @@ spec:
               kind: Service
               name: k8s-gateway
             patch: |
-              #% if not gateways.dns.node_ports %#
+              #% if not gateway.node_ports %#
               - op: add
                 path: /spec/allocateLoadBalancerNodePorts
                 value: false
               #% endif %#
-              #% if gateways.dns.load_balancer_class %#
+              #% if gateway.load_balancer_class %#
               - op: add
                 path: /spec/loadBalancerClass
-                value: "#{ gateways.dns.load_balancer_class }#"
+                value: "#{ gateway.load_balancer_class }#"
               #% endif %#
   values:
     fullnameOverride: k8s-gateway
     serviceType: LoadBalancer
     service:
-      #% if gateways.dns.address %#
+      #% if gateway.address %#
       annotations:
-        lbipam.cilium.io/ips: "#{ gateways.dns.address }#"
+        lbipam.cilium.io/ips: "#{ gateway.address }#"
       #% endif %#
       externalTrafficPolicy: Cluster
     servers:

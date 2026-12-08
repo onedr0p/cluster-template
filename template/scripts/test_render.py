@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from validate import load
+from addons import apps
+from validate import ADDONS, load
 
 REPO_ROOT = Path(__file__).parents[2]
 CONFIG_FILE = REPO_ROOT / "cluster.toml"
@@ -115,6 +116,36 @@ def test_external_dns_follows_the_dns_provider():
         releases = [release["name"] for release in yaml.safe_load(stream)["releases"]]
     assert ("./cloudflare-dns/ks.yaml" in network["resources"]) == expected
     assert ("cloudflare-dns" in releases) == expected
+
+
+@pytest.mark.parametrize("name", ADDONS)
+def test_addon_rendered_only_when_enabled(name: str):
+    enabled = config()["addons"][name]["enabled"]
+    for namespace, app in apps(name):
+        (kustomization,) = documents(f"kubernetes/apps/{namespace}/kustomization.yaml", "Kustomization")
+        assert (REPO_ROOT / f"kubernetes/apps/{namespace}/{app}/ks.yaml").exists() == enabled
+        assert (f"./{app}/ks.yaml" in kustomization["resources"]) == enabled
+
+
+# Pi-hole has no ownership records, so with policy sync ExternalDNS would
+# delete the records the user keeps in Pi-hole.
+def test_pihole_dns_addon_never_syncs():
+    addon = config()["addons"]["pihole-dns"]
+    if not addon["enabled"]:
+        pytest.skip("the pihole-dns add-on is disabled")
+    (release,) = documents("kubernetes/apps/network/pihole-dns/app/helmrelease.yaml", "HelmRelease")
+    values = release["spec"]["values"]
+    assert (values["provider"]["name"], values["registry"], values["policy"]) == ("pihole", "noop", "upsert-only")
+    assert f"--pihole-server={addon['url']}" in values["extraArgs"]
+
+
+# As base64 data: stringData would let Flux expand a '$' in the secret.
+@pytest.mark.parametrize("name", ["unifi-dns", "pihole-dns"])
+def test_dns_addon_secret_is_base64(name: str):
+    if not config()["addons"][name]["enabled"]:
+        pytest.skip(f"the {name} add-on is disabled")
+    (secret,) = documents(f"kubernetes/apps/network/{name}/app/secret.sops.yaml", "Secret")
+    assert "stringData" not in secret
 
 
 # The parsed YAML holds exactly the configured strings; a kernel module named

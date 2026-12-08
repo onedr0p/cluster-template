@@ -6,7 +6,6 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = ""
 
 [domain]
@@ -20,6 +19,11 @@ schematic_id = ""
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"
+
+[addons.pihole-dns]
+enabled = true
+url = "http://10.10.10.2"
+password = "pass word $1"
 
 [[nodes]]
 name = "k8s-0"

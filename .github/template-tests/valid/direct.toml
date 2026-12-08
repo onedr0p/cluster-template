@@ -6,7 +6,6 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = "10.10.10.251"
 
 [domain]
@@ -20,6 +19,10 @@ mode = "direct"
 
 [repository]
 url = "https://github.com/onedr0p/cluster-template.git"
+
+[addons.k8s-gateway]
+enabled = true
+gateway = "10.10.10.253"
 
 [[nodes]]
 name = "k8s-0"

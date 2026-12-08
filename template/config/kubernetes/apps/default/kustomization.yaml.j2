@@ -9,3 +9,6 @@ components:
 resources:
   - ./namespace.yaml
   - ./echo/ks.yaml
+  #% for app in addon_apps('default') %#
+  - ./#{ app }#/ks.yaml
+  #% endfor %#

@@ -15,4 +15,6 @@ resources:
   - ./cloudflare-tunnel/ks.yaml
   #% endif %#
   - ./envoy-gateway/ks.yaml
-  - ./k8s-gateway/ks.yaml
+  #% for app in addon_apps('network') %#
+  - ./#{ app }#/ks.yaml
+  #% endfor %#

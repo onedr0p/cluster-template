@@ -36,7 +36,7 @@ jobs:
           install_args: uv
 
       - name: Lint scripts
-        run: uv run --quiet --locked ruff check ./template/scripts
+        run: uv run --quiet --locked ruff check ./template/scripts ./template/addons
 
       - name: Run validator tests
         run: uv run --quiet --locked pytest ./template/scripts/test_validate.py

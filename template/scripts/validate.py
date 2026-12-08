@@ -16,6 +16,8 @@ from ipaddress import IPv4Address, IPv4Network
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
+from addons import Addon, GatewayAddon, check_relations, discover
+from gateway import DNS_LABEL, Gateway, GatewaySpec, OptionalGatewaySpec
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -26,6 +28,7 @@ from pydantic import (
     ValidationError,
     WithJsonSchema,
     computed_field,
+    create_model,
     model_validator,
 )
 from pydantic_core import PydanticUseDefault
@@ -51,13 +54,6 @@ KNOWN_HOSTS = {
 }
 
 REPO_URL_PATTERN = r"^(https?://|ssh://git@)[^/]+/.+$"
-# A Kubernetes qualified name, as used by Service.spec.loadBalancerClass:
-# an optional DNS subdomain prefix (at most 253 characters, checked in
-# _lb_class) and a name of at most 63 characters.
-DNS_LABEL = r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?"
-LB_CLASS_PATTERN = rf"^({DNS_LABEL}(\.{DNS_LABEL})*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{{0,61}}[A-Za-z0-9])?$"
-# Cilium's own LB IPAM classes; gateways get LB IPAM through an address.
-CILIUM_LB_IPAM_CLASSES = ["io.cilium/l2-announcer", "io.cilium/bgp-control-plane"]
 # At least two labels; the TLD is alphabetic or an IDN in punycode (xn--).
 FQDN_PATTERN = rf"^({DNS_LABEL}\.)+([a-z]{{2,63}}|xn--[a-z0-9]([-a-z0-9]{{0,57}}[a-z0-9])?)$"
 # A certificate SAN may also be a single label (a short hostname).
@@ -159,22 +155,6 @@ def _branch(value: str) -> str:
         raise ValueError(f"{value!r} must be a branch name without the 'refs/heads/' prefix")
     if re.search(r'[\s\x00-\x1f\x7f-\x9f"\\$~^:?*\[]|\.\.|//|@\{|^/|/$|\.$|\.lock(/|$)|(^|/)\.', value):
         raise ValueError(f"{value!r} is not a valid git branch name")
-    return value
-
-
-def _empty_to_none(value: Any) -> Any:
-    return None if value == "" else value
-
-
-def _lb_class(value: str) -> str:
-    prefix, _, _ = value.rpartition("/")
-    if len(prefix) > 253:
-        raise ValueError(f"{value!r}: the prefix must be at most 253 characters")
-    if value in CILIUM_LB_IPAM_CLASSES:
-        raise ValueError(
-            f"{value!r} is Cilium's own LB IPAM: set an address instead "
-            "(cilium.announce selects L2 or BGP)"
-        )
     return value
 
 
@@ -286,56 +266,8 @@ class Kubernetes(Model):
         return self
 
 
-class Gateway(Model):
-    model_config = ConfigDict(
-        json_schema_extra={"oneOf": [{"required": ["address"]}, {"required": ["load_balancer_class"]}]}
-    )
-
-    # Either a LoadBalancer IP that Cilium LB IPAM assigns (and announces
-    # per cilium.announce), or the loadBalancerClass of another
-    # implementation, e.g. "io.cilium/node" to serve on the nodes' own IPs
-    # or "tailscale" for the Tailscale Kubernetes operator.
-    address: IPv4Address | None = None
-    load_balancer_class: Annotated[str, Field(pattern=LB_CLASS_PATTERN), AfterValidator(_lb_class)] | None = None
-
-    # Whether the gateway's Service keeps its NodePorts. Cilium (an address
-    # or io.cilium/*) and the Tailscale operator, which proxies to the
-    # ClusterIP, do not use them; other load balancers often forward to them.
-    @computed_field
-    @property
-    def node_ports(self) -> bool:
-        lb_class = self.load_balancer_class
-        return lb_class not in (None, "tailscale") and not lb_class.startswith("io.cilium/")
-
-    @model_validator(mode="after")
-    def check(self) -> Self:
-        if (self.address is None) == (self.load_balancer_class is None):
-            raise ValueError("set exactly one of address or load_balancer_class")
-        return self
-
-
-def _gateway(value: Any) -> Any:
-    """A bare string is shorthand for {address = "<ip>"}."""
-    return {"address": value} if isinstance(value, str) else value
-
-
-def _optional_gateway(value: Any) -> Any:
-    return _gateway(_empty_to_none(value))
-
-
-type GatewaySpec = Annotated[
-    Gateway,
-    BeforeValidator(_gateway, json_schema_input_type=IPv4Address | Gateway),
-]
-type OptionalGatewaySpec = Annotated[
-    Gateway | None,
-    BeforeValidator(_optional_gateway, json_schema_input_type=IPv4Address | Gateway | Literal[""] | None),
-]
-
-
 class Gateways(Model):
     internal: GatewaySpec
-    dns: GatewaySpec
     # Required when ingress.mode is not "none".
     external: OptionalGatewaySpec = None
 
@@ -472,11 +404,6 @@ class Talos(Model):
     schematic_id: _unsettable(SchematicId | None) = None
 
 
-class Spegel(Model):
-    # True when the cluster has more than one node, unless set explicitly.
-    enabled: bool | None = None
-
-
 class Cilium(Model):
     loadbalancer_mode: Literal["dsr", "snat"] = "dsr"
     # How gateway addresses become reachable: "l2" answers ARP for them on
@@ -564,6 +491,19 @@ class Node(Model):
         return self
 
 
+ADDONS = discover()
+
+# A directory name may hold a '-', so the field is reached through its alias.
+Addons = create_model(
+    "Addons",
+    __base__=Model,
+    **{
+        name.replace("-", "_"): (addon, Field(default=addon(), alias=name))
+        for name, addon in ADDONS.items()
+    },
+)
+
+
 class Config(Model):
     model_config = ConfigDict(title="cluster.toml")
 
@@ -577,7 +517,7 @@ class Config(Model):
     certs: Certs = Certs()
     cilium: Cilium = Cilium()
     talos: Talos = Talos()
-    spegel: Spegel = Spegel()
+    addons: Addons = Addons()
     nodes: list[Node] = Field(min_length=1)
 
     @computed_field
@@ -585,24 +525,44 @@ class Config(Model):
     def cilium_bgp_enabled(self) -> bool:
         return self.cilium.announce == "bgp"
 
-    # The gateways that are deployed, by name: envoy-external only exists
-    # when ingress.mode is not "none".
     @property
-    def deployed_gateways(self) -> dict[str, Gateway]:
-        gateways = {"internal": self.gateways.internal, "dns": self.gateways.dns}
+    def enabled_addons(self) -> dict[str, Addon]:
+        addons = {name: getattr(self.addons, name.replace("-", "_")) for name in ADDONS}
+        return {name: addon for name, addon in addons.items() if addon.enabled}
+
+    # The Envoy gateways that are deployed, by cluster.toml path:
+    # envoy-external only exists when ingress.mode is not "none".
+    @property
+    def envoy_gateways(self) -> dict[str, Gateway]:
+        gateways = {"gateways.internal": self.gateways.internal}
         if self.ingress.mode != "none" and self.gateways.external is not None:
-            gateways["external"] = self.gateways.external
+            gateways["gateways.external"] = self.gateways.external
         return gateways
 
-    # Their LB IPAM addresses keyed by cluster.toml path; gateways using a
-    # load_balancer_class get theirs from that implementation instead.
+    @property
+    def deployed_gateways(self) -> dict[str, Gateway]:
+        return self.envoy_gateways | {
+            f"addons.{name}.gateway": addon.gateway
+            for name, addon in self.enabled_addons.items()
+            if isinstance(addon, GatewayAddon)
+        }
+
+    # Their LB IPAM addresses; gateways using a load_balancer_class get
+    # theirs from that implementation instead.
     @property
     def gateway_ips(self) -> dict[str, IPv4Address]:
         return {
-            f"gateways.{name}": gateway.address
-            for name, gateway in self.deployed_gateways.items()
+            path: gateway.address
+            for path, gateway in self.deployed_gateways.items()
             if gateway.address is not None
         }
+
+    @computed_field
+    @property
+    def gateway_services(self) -> list[str]:
+        return ["envoy-external", "envoy-internal"] + [
+            addon.service for addon in self.enabled_addons.values() if isinstance(addon, GatewayAddon)
+        ]
 
     @computed_field
     @property
@@ -686,8 +646,7 @@ class Config(Model):
             raise ValueError(
                 f"cilium.bgp is configured but cilium.announce is {self.cilium.announce!r}"
             )
-        if self.spegel.enabled is None:
-            self.spegel.enabled = len(self.nodes) > 1
+        check_relations(ADDONS, set(self.enabled_addons))
         # None means unset; the string "none" disables the webhook. A hosted
         # Git provider cannot reach an internal-only route, so those opt in.
         if self.repository.webhook_provider is None:
@@ -753,9 +712,9 @@ class Config(Model):
             )
         # Both Envoy Services would bind :80 and :443 on the same node IPs.
         node_ipam = [
-            f"gateways.{name}"
-            for name, gateway in self.deployed_gateways.items()
-            if name != "dns" and gateway.load_balancer_class == "io.cilium/node"
+            path
+            for path, gateway in self.envoy_gateways.items()
+            if gateway.load_balancer_class == "io.cilium/node"
         ]
         if len(node_ipam) > 1:
             raise ValueError(
@@ -818,8 +777,7 @@ class Config(Model):
                 if addr in cidr:
                     raise ValueError(f"{owner} {addr} is inside kubernetes.{cidr_name} {cidr}")
 
-        # Nodes resolve names and sync time before the cluster runs, and
-        # k8s-gateway forwards to the nodes' own resolvers.
+        # Nodes resolve names and sync time before the cluster runs.
         in_cluster = {addr: owner for owner, addr in gateways.items()}
         if api.vip:
             in_cluster[api.addr] = "kubernetes.api.addr"
@@ -911,7 +869,7 @@ def load(config_file: str = "cluster.toml") -> dict[str, Any]:
     # Unset optionals stay in the dump as None rather than being dropped:
     # makejinja renders with StrictUndefined, so a template testing
     # network.vlan_tag needs the key to exist.
-    return config.model_dump(mode="json")
+    return config.model_dump(mode="json", by_alias=True)
 
 
 # JSON Schema for editor completion and validation of cluster.toml (taplo's

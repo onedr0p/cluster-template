@@ -34,7 +34,7 @@ run = "oxfmt --no-error-on-unmatched-pattern {staged_files}"
 stage_fixed = true
 
 [pre-commit.commands.ruff]
-glob = ["template/scripts/*.py"]
+glob = ["template/scripts/*.py", "template/addons/*/addon.py"]
 run = "uv run --quiet --locked ruff check {staged_files}"
 
 # Blocks plain text secrets, e.g. after an interrupted configure. The

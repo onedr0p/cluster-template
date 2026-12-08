@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import addons
 import makejinja
 import validate
 
@@ -74,6 +75,10 @@ def cloudflare_tunnel_secret(file_path: str = 'cloudflare-tunnel.json') -> str:
     return base64.b64encode(json_string.encode('utf-8')).decode('utf-8')
 
 
+def b64encode(value: str) -> str:
+    return base64.b64encode(value.encode('utf-8')).decode('utf-8')
+
+
 # Return the Flux deploy key from deploy.key
 def deploy_key(file_path: str = 'deploy.key') -> str:
     return _read_stripped(file_path)
@@ -112,8 +117,20 @@ class Plugin(makejinja.plugin.Plugin):
         repository['known_hosts'] = '\n'.join(
             [*validate.KNOWN_HOSTS.values(), repository['known_hosts']]
         ).strip()
+        self.addons = [name for name, addon in data['addons'].items() if addon['enabled']]
         return data
 
+    def addon_apps(self, namespace: str) -> list[str]:
+        return sorted(
+            app
+            for name in self.addons
+            for app_namespace, app in addons.apps(name)
+            if app_namespace == namespace
+        )
+
+
+    def filters(self) -> makejinja.plugin.Filters:
+        return [b64encode]
 
     def functions(self) -> makejinja.plugin.Functions:
         return [
@@ -121,5 +138,6 @@ class Plugin(makejinja.plugin.Plugin):
             cloudflare_tunnel_id,
             cloudflare_tunnel_secret,
             deploy_key,
-            webhook_token
+            webhook_token,
+            self.addon_apps
         ]

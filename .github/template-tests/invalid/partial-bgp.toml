@@ -9,7 +9,6 @@ addr = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
-dns = "10.10.10.253"
 external = "10.10.10.251"
 
 [domain]

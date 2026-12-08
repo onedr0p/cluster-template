@@ -10,3 +10,6 @@ resources:
   - ./namespace.yaml
   - ./artifactgenerator.yaml
   - ./flux-operator/ks.yaml
+  #% for app in addon_apps('flux-system') %#
+  - ./#{ app }#/ks.yaml
+  #% endfor %#
