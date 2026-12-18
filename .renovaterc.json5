@@ -35,8 +35,8 @@
       minimumReleaseAge: "3 days",
     },
     {
-      description: "Soft Serve runs as the Git server in the cluster E2E",
-      matchPackageNames: ["ghcr.io/charmbracelet/soft-serve"],
+      description: "git-cone runs as the Git server in the cluster E2E",
+      matchPackageNames: ["ghcr.io/urutau-ltd/git-cone"],
       minimumReleaseAge: "3 days",
     },
     {

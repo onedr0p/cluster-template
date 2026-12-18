@@ -14,7 +14,7 @@ name = "e2e.example.com"
 [repository]
 url = "http://${E2E_GIT_HOST}:${E2E_GIT_PORT}/repo.git"
 # Internal-only clusters default to "none"; set it so the Receiver, HTTPRoute
-# and token Secret still deploy. Soft Serve sends no webhooks, so the
+# and token Secret still deploy. git-cone sends no webhooks here, so the
 # provider only selects the default Receiver type.
 webhook_provider = "github"
 
