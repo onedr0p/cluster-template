@@ -14,13 +14,14 @@ spec:
   values:
     controllers:
       cloudflare-tunnel:
+        replicas: #{ 2 if nodes | length > 1 else 1 }#
         strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
           app:
             image:
-              repository: docker.io/cloudflare/cloudflared
+              repository: mirror.gcr.io/cloudflare/cloudflared
               tag: 2026.12.0
             env:
               NO_AUTOUPDATE: true
@@ -32,14 +33,25 @@ spec:
                   name: cloudflare-tunnel-secret
             args: ["tunnel", "run"]
             probes:
-              liveness: &probes
+              # /ready fails while no edge connection is up, so only readiness uses it.
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /healthcheck
+                    port: &port 8080
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
                 enabled: true
                 custom: true
                 spec:
                   httpGet:
                     path: /ready
-                    port: &port 8080
-              readiness: *probes
+                    port: *port
+                  timeoutSeconds: 5
+                  failureThreshold: 5
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
