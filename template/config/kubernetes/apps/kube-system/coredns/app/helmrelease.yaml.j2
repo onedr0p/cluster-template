@@ -18,7 +18,7 @@ spec:
     k8sAppLabelOverride: kube-dns
     service:
       name: kube-dns
-      clusterIP: "#{ kubernetes.coredns_addr }#"
+      clusterIP: "#{ kubernetes.coredns_address }#"
     replicaCount: #{ 2 if controller_count > 1 else 1 }#
     priorityClassName: system-cluster-critical
     servers:

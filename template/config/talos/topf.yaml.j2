@@ -1,6 +1,6 @@
 ---
 clusterName: kubernetes
-clusterEndpoint: https://#{ kubernetes.api.addr }#:6443
+clusterEndpoint: https://#{ kubernetes.api.address }#:6443
 
 # renovate: datasource=github-releases depName=siderolabs/talos
 talosVersion: v1.14.8
@@ -26,7 +26,7 @@ nodes:
       installDisk: ""
       installDiskSerial: "#{ item.disk }#"
       #% endif %#
-      macAddr: "#{ item.mac_addr }#"
+      macAddr: "#{ item.mac_address }#"
       mtu: #{ item.mtu }#
       encryptDisk: #{ item.encrypt_disk | string | lower }#
       kernelModules: #{ item.kernel_modules | tojson }#

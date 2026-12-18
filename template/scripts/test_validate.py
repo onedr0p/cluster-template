@@ -36,7 +36,7 @@ INVALID = sorted((REPO_ROOT / ".github/template-tests/invalid").glob("*.toml"))
 # any other reason is not testing what its header says it tests.
 INVALID_REASONS = {
     "bad-bgp-asn": r"router_asn: '4294967296' must be in the range 1-4294967295",
-    "bad-mac-address": r"nodes\.0\.mac_addr: String should match pattern",
+    "bad-mac-address": r"nodes\.0\.mac_address: String should match pattern",
     "bad-repo-url": r"repository\.url: String should match pattern",
     "bad-vlan-tag": r"network\.vlan_tag: '5000' must be in the range 1-4094",
     "duplicate-gateway-addrs": r"used by both gateways\.internal and addons\.k8s-gateway\.gateway",
@@ -52,8 +52,8 @@ INVALID_REASONS = {
     "node-uses-gateway-addr": r"used by both network\.default_gateway and nodes\[0\]\.address",
     "non-canonical-cidr": r"has host bits set; did you mean 10\.10\.10\.0/24",
     "overlapping-cidrs": r"node_cidr 10\.42\.0\.0/16 overlaps kubernetes\.pod_cidr 10\.42\.0\.0/16",
-    "partial-bgp": r"partially configured: set router_addr, router_asn and node_asn together \(missing: node_asn\)",
-    "tiny-svc-cidr": r"coredns_addr 10\.43\.0\.10 is not inside svc_cidr 10\.43\.0\.0/29",
+    "partial-bgp": r"partially configured: set router_address, router_asn and node_asn together \(missing: node_asn\)",
+    "tiny-svc-cidr": r"coredns_address 10\.43\.0\.10 is not inside service_cidr 10\.43\.0\.0/29",
 }
 
 # Rejections expressed as one override on a valid fixture:
@@ -63,8 +63,8 @@ REJECTIONS = {
     "node-cidr-without-prefix": ("private.toml", "network.node_cidr", "10.10.10.0", r"network\.node_cidr: '10\.10\.10\.0' has no prefix length, e\.g\. 10\.10\.10\.0/24"),
     "integer-cidr": ("private.toml", "network.node_cidr", 167772160, r"network\.node_cidr: '167772160' is not a valid IPv4 CIDR"),
     "default-gateway-outside-node-cidr": ("private.toml", "network.default_gateway", "10.10.11.1", r"default_gateway 10\.10\.11\.1 is not inside node_cidr 10\.10\.10\.0/24"),
-    "api-addr-outside-node-cidr": ("private.toml", "kubernetes.api.addr", "10.10.11.254", r"kubernetes\.api\.addr 10\.10\.11\.254 is not inside node_cidr 10\.10\.10\.0/24"),
-    "pod-svc-cidr-overlap": ("private.toml", "kubernetes.svc_cidr", "10.42.0.0/16", r"kubernetes\.pod_cidr 10\.42\.0\.0/16 overlaps kubernetes\.svc_cidr 10\.42\.0\.0/16"),
+    "api-addr-outside-node-cidr": ("private.toml", "kubernetes.api.address", "10.10.11.254", r"kubernetes\.api\.address 10\.10\.11\.254 is not inside node_cidr 10\.10\.10\.0/24"),
+    "pod-svc-cidr-overlap": ("private.toml", "kubernetes.service_cidr", "10.42.0.0/16", r"kubernetes\.pod_cidr 10\.42\.0\.0/16 overlaps kubernetes\.service_cidr 10\.42\.0\.0/16"),
     "non-decimal-asn": ("public.toml", "cilium.bgp.node_asn", "AS64514", r"cilium\.bgp\.node_asn: 'AS64514' is not a decimal number"),
     "bool-vlan-tag": ("public.toml", "network.vlan_tag", True, r"network\.vlan_tag: expected a whole number, got true"),
     "float-vlan-tag": ("public.toml", "network.vlan_tag", 100.0, r"network\.vlan_tag: expected a whole number, got 100\.0"),
@@ -93,27 +93,27 @@ REJECTIONS = {
     "multicast-ntp-server": ("private.toml", "network.ntp_servers", ["224.0.1.1"], r"network\.ntp_servers\[0\] 224\.0\.1\.1 is not usable"),
     "dns-server-is-k8s-gateway": ("private.toml", "network.dns_servers", ["10.10.10.253"], r"network\.dns_servers\[0\] 10\.10\.10\.253 is addons\.k8s-gateway\.gateway, which only answers once the cluster runs"),
     "ntp-server-is-external-gateway": ("private.toml", "network.ntp_servers", ["10.10.10.251"], r"network\.ntp_servers\[0\] 10\.10\.10\.251 is gateways\.external"),
-    "dns-server-is-api-vip": ("private.toml", "network.dns_servers", ["10.10.10.254"], r"10\.10\.10\.254 is kubernetes\.api\.addr, which only answers once the cluster runs"),
-    "dns-server-in-svc-cidr": ("private.toml", "network.dns_servers", ["10.43.0.10"], r"network\.dns_servers\[0\] 10\.43\.0\.10 is inside kubernetes\.svc_cidr 10\.43\.0\.0/16"),
-    "duplicate-mac-address": ("private.toml", "nodes.1.mac_addr", "00:00:00:00:00:00", r"duplicate node MAC address '00:00:00:00:00:00' on nodes\[0\] and nodes\[1\]"),
-    "duplicate-mac-address-dashes": ("private.toml", "nodes.1.mac_addr", "00-00-00-00-00-00", r"duplicate node MAC address '00:00:00:00:00:00' on nodes\[0\] and nodes\[1\]"),
+    "dns-server-is-api-vip": ("private.toml", "network.dns_servers", ["10.10.10.254"], r"10\.10\.10\.254 is kubernetes\.api\.address, which only answers once the cluster runs"),
+    "dns-server-in-svc-cidr": ("private.toml", "network.dns_servers", ["10.43.0.10"], r"network\.dns_servers\[0\] 10\.43\.0\.10 is inside kubernetes\.service_cidr 10\.43\.0\.0/16"),
+    "duplicate-mac-address": ("private.toml", "nodes.1.mac_address", "00:00:00:00:00:00", r"duplicate node MAC address '00:00:00:00:00:00' on nodes\[0\] and nodes\[1\]"),
+    "duplicate-mac-address-dashes": ("private.toml", "nodes.1.mac_address", "00-00-00-00-00-00", r"duplicate node MAC address '00:00:00:00:00:00' on nodes\[0\] and nodes\[1\]"),
     "empty-disk": ("private.toml", "nodes.0.disk", "", r"nodes\.0\.disk: String should have at least 1 character"),
     "disk-relative-dev-path": ("private.toml", "nodes.0.disk", "dev/nvme0n1", r"'dev/nvme0n1' is a relative path; did you mean '/dev/nvme0n1'\?"),
     "disk-relative-by-id": ("private.toml", "nodes.0.disk", "disk/by-id/nvme-x", r"did you mean '/dev/disk/by-id/nvme-x'\?"),
     "disk-relative-dot-path": ("private.toml", "nodes.0.disk", "./dev/nvme0n1", r"did you mean '/dev/nvme0n1'\?"),
-    "api-addr-on-controller-without-opt-out": ("single-node.toml", "kubernetes.api.addr", "10.10.10.100", r"kubernetes\.api\.addr 10\.10\.10\.100 is a node address: .* set kubernetes\.api\.vip = false"),
-    "api-addr-on-worker": ("private.toml", "kubernetes.api.addr", "10.10.10.101", r"kubernetes\.api\.addr 10\.10\.10\.101 is a node address"),
-    "no-vip-with-unused-addr": ("single-node.toml", "kubernetes.api.vip", False, r"kubernetes\.api\.vip = false requires exactly one controller with kubernetes\.api\.addr set to its address \(controllers: 10\.10\.10\.100\)"),
+    "api-addr-on-controller-without-opt-out": ("single-node.toml", "kubernetes.api.address", "10.10.10.100", r"kubernetes\.api\.address 10\.10\.10\.100 is a node address: .* set kubernetes\.api\.vip = false"),
+    "api-addr-on-worker": ("private.toml", "kubernetes.api.address", "10.10.10.101", r"kubernetes\.api\.address 10\.10\.10\.101 is a node address"),
+    "no-vip-with-unused-addr": ("single-node.toml", "kubernetes.api.vip", False, r"kubernetes\.api\.vip = false requires exactly one controller with kubernetes\.api\.address set to its address \(controllers: 10\.10\.10\.100\)"),
     "no-vip-with-several-controllers": ("multi-controller.toml", "kubernetes.api.vip", False, r"kubernetes\.api\.vip = false requires exactly one controller"),
     "node-network-address": ("private.toml", "nodes.0.address", "10.10.10.0", r"nodes\[0\]\.address 10\.10\.10\.0 is the network or broadcast address of node_cidr 10\.10\.10\.0/24"),
-    "api-broadcast-address": ("private.toml", "kubernetes.api.addr", "10.10.10.255", r"kubernetes\.api\.addr 10\.10\.10\.255 is the network or broadcast address of node_cidr"),
-    "coredns-on-api-service-ip": ("private.toml", "kubernetes.coredns_addr", "10.43.0.1", r"coredns_addr 10\.43\.0\.1 is reserved in svc_cidr 10\.43\.0\.0/16"),
-    "coredns-on-svc-broadcast": ("private.toml", "kubernetes.coredns_addr", "10.43.255.255", r"coredns_addr 10\.43\.255\.255 is reserved in svc_cidr"),
+    "api-broadcast-address": ("private.toml", "kubernetes.api.address", "10.10.10.255", r"kubernetes\.api\.address 10\.10\.10\.255 is the network or broadcast address of node_cidr"),
+    "coredns-on-api-service-ip": ("private.toml", "kubernetes.coredns_address", "10.43.0.1", r"coredns_address 10\.43\.0\.1 is reserved in service_cidr 10\.43\.0\.0/16"),
+    "coredns-on-svc-broadcast": ("private.toml", "kubernetes.coredns_address", "10.43.255.255", r"coredns_address 10\.43\.255\.255 is reserved in service_cidr"),
     "bgp-gateway-in-pod-cidr": ("public.toml", "gateways.external", "10.42.0.5", r"gateways\.external 10\.42\.0\.5 is inside kubernetes\.pod_cidr 10\.42\.0\.0/16"),
-    "bgp-gateway-in-svc-cidr": ("public.toml", "gateways.external", "10.43.0.10", r"gateways\.external 10\.43\.0\.10 is inside kubernetes\.svc_cidr 10\.43\.0\.0/16"),
-    "bgp-router-addr-collision": ("public.toml", "cilium.bgp.router_addr", "10.10.10.254", r"address 10\.10\.10\.254 is used by both kubernetes\.api\.addr and cilium\.bgp\.router_addr"),
-    "bgp-router-addr-node-collision": ("public.toml", "cilium.bgp.router_addr", "10.10.10.100", r"address 10\.10\.10\.100 is used by both nodes\[0\]\.address and cilium\.bgp\.router_addr"),
-    "bgp-router-addr-in-pod-cidr": ("public.toml", "cilium.bgp.router_addr", "10.42.0.1", r"cilium\.bgp\.router_addr 10\.42\.0\.1 is inside kubernetes\.pod_cidr 10\.42\.0\.0/16"),
+    "bgp-gateway-in-svc-cidr": ("public.toml", "gateways.external", "10.43.0.10", r"gateways\.external 10\.43\.0\.10 is inside kubernetes\.service_cidr 10\.43\.0\.0/16"),
+    "bgp-router-addr-collision": ("public.toml", "cilium.bgp.router_address", "10.10.10.254", r"address 10\.10\.10\.254 is used by both kubernetes\.api\.address and cilium\.bgp\.router_address"),
+    "bgp-router-addr-node-collision": ("public.toml", "cilium.bgp.router_address", "10.10.10.100", r"address 10\.10\.10\.100 is used by both nodes\[0\]\.address and cilium\.bgp\.router_address"),
+    "bgp-router-addr-in-pod-cidr": ("public.toml", "cilium.bgp.router_address", "10.42.0.1", r"cilium\.bgp\.router_address 10\.42\.0\.1 is inside kubernetes\.pod_cidr 10\.42\.0\.0/16"),
     "whitespace-branch": ("private.toml", "repository.branch", "  ", r"repository\.branch: String should have at least 1 character"),
     "bad-cluster-issuer": ("direct-custom-issuer.toml", "certs.cluster_issuer", "Acme_Production", r"certs\.cluster_issuer: String should match pattern"),
     "reserved-cluster-issuer": ("direct-custom-issuer.toml", "certs.cluster_issuer", "internal-ca", r"certs: cluster_issuer 'internal-ca' is reserved"),
@@ -137,7 +137,7 @@ REJECTIONS = {
     "repo-url-scp-style": ("public.toml", "repository.url", "ssh://git@github.com:onedr0p/home-ops.git", r"url host 'github\.com:onedr0p' must be a hostname with an optional numeric port"),
     "repo-url-empty-port": ("public.toml", "repository.url", "https://github.com:/onedr0p/home-ops.git", r"url host 'github\.com:'"),
     "repo-url-extra-user": ("public.toml", "repository.url", "ssh://git@user@github.com/onedr0p/home-ops.git", r"url host 'user@github\.com'"),
-    "ebgp-router-outside-node-cidr": ("public.toml", "cilium.bgp.router_addr", "10.10.1.1", r"cilium\.bgp\.router_addr 10\.10\.1\.1 is not inside node_cidr 10\.10\.10\.0/24: an eBGP peer"),
+    "ebgp-router-outside-node-cidr": ("public.toml", "cilium.bgp.router_address", "10.10.1.1", r"cilium\.bgp\.router_address 10\.10\.1\.1 is not inside node_cidr 10\.10\.10\.0/24: an eBGP peer"),
     "pod-cidr-smaller-than-node-block": ("private.toml", "kubernetes.pod_cidr", "10.42.0.0/25", r"kubernetes\.pod_cidr 10\.42\.0\.0/25 is too small: each node gets a /24 from it, so 2 node\(s\) need at least a /23"),
     "pod-cidr-fewer-blocks-than-nodes": ("private.toml", "kubernetes.pod_cidr", "10.42.0.0/24", r"kubernetes\.pod_cidr 10\.42\.0\.0/24 is too small"),
     "bad-kernel-module": ("private.toml", "nodes.0.kernel_modules", ["nvidia]"], r"nodes\.0\.kernel_modules\.0: String should match pattern"),
@@ -245,7 +245,7 @@ def test_encrypt_disk_with_secureboot_accepted():
 
 
 def test_ibgp_router_may_leave_node_cidr():
-    raw = config_from("public.toml", **{"cilium.bgp.router_addr": "10.10.1.1", "cilium.bgp.node_asn": 64513})
+    raw = config_from("public.toml", **{"cilium.bgp.router_address": "10.10.1.1", "cilium.bgp.node_asn": 64513})
     assert _load_raw(raw).cilium_bgp_enabled is True
 
 
@@ -327,7 +327,7 @@ def test_disk_paths_and_serials_accepted(disk: str):
 
 @pytest.mark.parametrize("mac", ["AA:BB:CC:DD:EE:0F", "aa-bb-cc-dd-ee-0f", " Aa:bB:cc:dd:ee:0f "])
 def test_mac_address_normalised(mac: str):
-    assert _load_raw(config_from("private.toml", **{"nodes.0.mac_addr": mac})).nodes[0].mac_addr == "aa:bb:cc:dd:ee:0f"
+    assert _load_raw(config_from("private.toml", **{"nodes.0.mac_address": mac})).nodes[0].mac_address == "aa:bb:cc:dd:ee:0f"
 
 
 def test_dns_and_ntp_servers_may_be_lan_hosts():
@@ -337,9 +337,9 @@ def test_dns_and_ntp_servers_may_be_lan_hosts():
 
 
 def test_bgp_router_may_be_the_default_gateway():
-    raw = config_from("public.toml", **{"cilium.bgp.router_addr": "10.10.10.1"})
+    raw = config_from("public.toml", **{"cilium.bgp.router_address": "10.10.10.1"})
     config = _load_raw(raw)
-    assert config.cilium.bgp.router_addr == config.network.default_gateway
+    assert config.cilium.bgp.router_address == config.network.default_gateway
 
 
 NO_ISSUER = {"certs.cluster_issuer": None}
@@ -383,23 +383,23 @@ def test_default_gateway_derived_from_node_cidr():
     assert data["network"]["default_gateway"] == "10.10.10.1"
 
 
-def test_coredns_addr_default_and_override():
+def test_coredns_address_default_and_override():
     kubernetes = _load_raw(config_from("private.toml")).kubernetes
-    assert str(kubernetes.coredns_addr) == "10.43.0.10"
-    assert kubernetes.coredns_addr_overridden is False
-    raw = config_from("private.toml", **{"kubernetes.svc_cidr": "10.96.0.0/12"})
-    assert _load_raw(raw).kubernetes.coredns_addr_overridden is False
+    assert str(kubernetes.coredns_address) == "10.43.0.10"
+    assert kubernetes.coredns_address_overridden is False
+    raw = config_from("private.toml", **{"kubernetes.service_cidr": "10.96.0.0/12"})
+    assert _load_raw(raw).kubernetes.coredns_address_overridden is False
     # Pinning the default explicitly must not count as an override.
     raw = config_from(
         "private.toml",
-        **{"kubernetes.svc_cidr": "10.96.0.0/12", "kubernetes.coredns_addr": "10.96.0.10"},
+        **{"kubernetes.service_cidr": "10.96.0.0/12", "kubernetes.coredns_address": "10.96.0.10"},
     )
-    assert _load_raw(raw).kubernetes.coredns_addr_overridden is False
+    assert _load_raw(raw).kubernetes.coredns_address_overridden is False
     data = _load_raw(config_from("public.toml")).model_dump(mode="json")["kubernetes"]
-    assert data["coredns_addr"] == "10.43.0.53"
-    assert data["coredns_addr_overridden"] is True
-    raw = config_from("private.toml", **{"kubernetes.coredns_addr": "192.168.9.9"})
-    with pytest.raises(ConfigError, match="not inside svc_cidr"):
+    assert data["coredns_address"] == "10.43.0.53"
+    assert data["coredns_address_overridden"] is True
+    raw = config_from("private.toml", **{"kubernetes.coredns_address": "192.168.9.9"})
+    with pytest.raises(ConfigError, match="not inside service_cidr"):
         _load_raw(raw)
 
 
@@ -742,18 +742,18 @@ def test_empty_string_means_unset():
 
 def test_empty_placeholders_fall_back_to_defaults():
     # The sample's `default_gateway = ""`, `vlan_tag = ""` and
-    # `coredns_addr = ""` must validate like omitted keys, derived defaults
+    # `coredns_address = ""` must validate like omitted keys, derived defaults
     # included.
     raw = config_from(
         "private.toml",
-        **{"network.default_gateway": "", "network.vlan_tag": "", "kubernetes.coredns_addr": ""},
+        **{"network.default_gateway": "", "network.vlan_tag": "", "kubernetes.coredns_address": ""},
     )
     data = _load_raw(raw).model_dump(mode="json")
     assert data["network"]["default_gateway"] == "10.10.10.1"
     assert data["network"]["vlan_tag"] is None
-    assert data["kubernetes"]["coredns_addr"] == "10.43.0.10"
-    raw = config_from("private.toml", **{"kubernetes.svc_cidr": "10.96.0.0/16", "kubernetes.coredns_addr": ""})
-    assert _load_raw(raw).model_dump(mode="json")["kubernetes"]["coredns_addr"] == "10.96.0.10"
+    assert data["kubernetes"]["coredns_address"] == "10.43.0.10"
+    raw = config_from("private.toml", **{"kubernetes.service_cidr": "10.96.0.0/16", "kubernetes.coredns_address": ""})
+    assert _load_raw(raw).model_dump(mode="json")["kubernetes"]["coredns_address"] == "10.96.0.10"
 
 
 def test_errors_omit_default_factory_noise():

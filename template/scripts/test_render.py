@@ -41,13 +41,13 @@ def machine_config(node: dict, kind: str) -> list[dict]:
     return documents(f"talos/rendered/{node['name']}.yaml", kind)
 
 
-# Controllers announce kubernetes.api.addr as a Layer 2 VIP unless
+# Controllers announce kubernetes.api.address as a Layer 2 VIP unless
 # kubernetes.api.vip = false.
 def test_api_vip_announced_by_controllers_only():
     api = config()["kubernetes"]["api"]
     for node in config()["nodes"]:
         vips = [doc["name"] for doc in machine_config(node, "Layer2VIPConfig")]
-        assert vips == ([api["addr"]] if api["vip"] and node["controller"] else []), node["name"]
+        assert vips == ([api["address"]] if api["vip"] and node["controller"] else []), node["name"]
 
 
 # Talos points the kubelet at the 10th Service IP unless clusterDNS is set,

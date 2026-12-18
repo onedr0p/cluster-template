@@ -7,4 +7,4 @@ machine:
 apiVersion: v1alpha1
 kind: KubeNetworkConfig
 podSubnets: ["#{ kubernetes.pod_cidr }#"]
-serviceSubnets: ["#{ kubernetes.svc_cidr }#"]
+serviceSubnets: ["#{ kubernetes.service_cidr }#"]

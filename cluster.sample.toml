@@ -54,7 +54,7 @@ node_cidr = ""
 # CIDR Cilium hands out to pods. /16 gives ~64K pod IPs, which is well beyond
 # what a homelab needs but matches the upstream default. Each node gets a /24
 # from it, so it must hold at least one /24 per node. Must NOT overlap
-# with node_cidr or svc_cidr.
+# with node_cidr or service_cidr.
 # OPTIONAL. Default: "10.42.0.0/16"
 
 # pod_cidr = "10.42.0.0/16"
@@ -64,17 +64,17 @@ node_cidr = ""
 # pod_cidr.
 # OPTIONAL. Default: "10.43.0.0/16"
 
-# svc_cidr = "10.43.0.0/16"
+# service_cidr = "10.43.0.0/16"
 
-# ClusterIP for the CoreDNS Service. Must be inside svc_cidr. Any other
+# ClusterIP for the CoreDNS Service. Must be inside service_cidr. Any other
 # address than the default is also set as kubelet's clusterDNS, and Talos
 # appends rather than replaces it when your own patch sets clusterDNS too.
 # Changing it on a running cluster requires recreating the kube-dns Service
 # (its ClusterIP is immutable) and existing pods (resolv.conf is set at
 # creation).
-# OPTIONAL. Default: the 10th IP in svc_cidr (also used when left as "")
+# OPTIONAL. Default: the 10th IP in service_cidr (also used when left as "")
 
-# coredns_addr = ""
+# coredns_address = ""
 
 [kubernetes.api]
 
@@ -83,11 +83,11 @@ node_cidr = ""
 # network.node_cidr — Talos floats it across controller nodes as a Layer 2
 # VIP. With `vip = false`, set it to the sole controller's own address.
 # REQUIRED.
-addr = ""
+address = ""
 
-# Announce `addr` as a Layer 2 VIP. Set to false only on a cluster with
+# Announce `address` as a Layer 2 VIP. Set to false only on a cluster with
 # exactly one controller that has no spare IP for a VIP (e.g. a VPS with a
-# single IP); `addr` must then be that controller's address.
+# single IP); `address` must then be that controller's address.
 # OPTIONAL. Default: true
 
 # vip = true
@@ -95,7 +95,7 @@ addr = ""
 # Additional Subject Alternative Names to put on the Kube API cert. Useful
 # if you want to call the API by hostname (e.g. via a CNAME, a local
 # /etc/hosts entry or a short hostname) or by another IP (e.g. a Tailscale
-# address) instead of kubernetes.api.addr.
+# address) instead of kubernetes.api.address.
 # OPTIONAL. Example: ["mycluster.example.com", "mycluster", "100.64.0.10"]
 
 # tls_sans = ["mycluster.example.com"]
@@ -104,8 +104,8 @@ addr = ""
 #    LoadBalancer IPs that Cilium hands out to the cluster's edge gateways.
 #    Each must be an unused address inside network.node_cidr (unless
 #    cilium.announce is "bgp" or "none") and outside pod_cidr and
-#    svc_cidr, distinct from each other, from every node's address, and
-#    from kubernetes.api.addr.
+#    service_cidr, distinct from each other, from every node's address, and
+#    from kubernetes.api.address.
 #
 #    Instead of an IP, a gateway can name the loadBalancerClass of another
 #    LoadBalancer implementation, which then assigns its address:
@@ -249,7 +249,7 @@ name = ""
 # REF: https://docs.cilium.io/en/stable/network/kubernetes/kubeproxy-free/
 # OPTIONAL. Default: "dsr". Allowed: "dsr" | "snat"
 
-# loadbalancer_mode = "dsr"
+# load_balancer_mode = "dsr"
 
 # How gateway addresses (see [gateways]) become reachable. "l2" answers ARP
 # for them on network.node_cidr. "bgp" also advertises them to the router
@@ -258,7 +258,7 @@ name = ""
 # on a VPS), or when every gateway uses a load_balancer_class. Don't use
 # "l2" on a subnet shared with other tenants: it would claim their IPs.
 # Note that this only covers the gateways: Talos still announces the
-# Kubernetes API VIP (kubernetes.api.addr) over L2 on node_cidr unless
+# Kubernetes API VIP (kubernetes.api.address) over L2 on node_cidr unless
 # kubernetes.api.vip = false (single-controller clusters only).
 # OPTIONAL. Default: "bgp" when [cilium.bgp] is set, otherwise "l2".
 # Allowed: "l2" | "bgp" | "none"
@@ -276,7 +276,7 @@ name = ""
 # With eBGP (router_asn != node_asn) it must be inside network.node_cidr.
 # OPTIONAL. Example: "192.168.1.1"
 
-# router_addr = ""
+# router_address = ""
 
 # ASN your router uses for BGP. Anything in the private range (64512-65534)
 # is fine if you're not peering with the public internet. A number (64513)
@@ -408,7 +408,7 @@ schematic_id = ""
 #                               # or a disk serial (no leading "/", e.g. "S64DNX0R123456"; see the
 #                               # SERIAL column of `talosctl get disks`). Bare names like "nvme0n1" and
 #                               # partitions like "/dev/nvme0n1p1" are rejected.
-# mac_addr     = "aa:bb:cc:dd:ee:ff"  # Primary NIC MAC: the HW ADDR column of `talosctl get links`, or the
+# mac_address  = "aa:bb:cc:dd:ee:ff"  # Primary NIC MAC: the HW ADDR column of `talosctl get links`, or the
 #                                     # permanent (burned-in) address shown as permanentAddr with `-o yaml`.
 #
 # # Optional when [talos] sets a cluster-wide default:

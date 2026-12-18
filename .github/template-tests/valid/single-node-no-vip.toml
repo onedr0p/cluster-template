@@ -2,7 +2,7 @@
 node_cidr = "10.10.10.0/24"
 
 [kubernetes.api]
-addr = "10.10.10.100"
+address = "10.10.10.100"
 vip = false
 tls_sans = ["k8s-0.example.ts.net", "100.64.0.10"]
 
@@ -24,5 +24,5 @@ name = "k8s-0"
 address = "10.10.10.100"
 controller = true
 disk = "/dev/sdfake"
-mac_addr = "00:00:00:00:00:00"
+mac_address = "00:00:00:00:00:00"
 schematic_id = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"

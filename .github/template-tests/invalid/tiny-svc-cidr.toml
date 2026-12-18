@@ -1,14 +1,14 @@
-# Negative fixture: svc_cidr too small to contain the derived CoreDNS
+# Negative fixture: service_cidr too small to contain the derived CoreDNS
 # address (10th IP).
 # Expected to be rejected by Kubernetes.check.
 [network]
 node_cidr = "10.10.10.0/24"
 
 [kubernetes]
-svc_cidr = "10.43.0.0/29"
+service_cidr = "10.43.0.0/29"
 
 [kubernetes.api]
-addr = "10.10.10.254"
+address = "10.10.10.254"
 
 [gateways]
 internal = "10.10.10.252"
@@ -30,5 +30,5 @@ name = "k8s-0"
 address = "10.10.10.100"
 controller = true
 disk = "/dev/sdfake"
-mac_addr = "00:00:00:00:00:00"
+mac_address = "00:00:00:00:00:00"
 schematic_id = "376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
