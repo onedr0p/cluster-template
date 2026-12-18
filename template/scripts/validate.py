@@ -218,49 +218,49 @@ class Network(Model):
 
 
 class Api(Model):
-    addr: IPv4Address
-    # False serves the API on the sole controller's own address (addr)
+    address: IPv4Address
+    # False serves the API on the sole controller's own address (address)
     # instead of announcing a Layer 2 VIP.
     vip: bool = True
     tls_sans: list[San] | None = None
 
 
 # Talos points kubelet's clusterDNS at the 10th IP of the service subnet.
-def _talos_cluster_dns(svc_cidr: IPv4Network) -> IPv4Address:
-    return svc_cidr.network_address + 10
+def _talos_cluster_dns(service_cidr: IPv4Network) -> IPv4Address:
+    return service_cidr.network_address + 10
 
 
 class Kubernetes(Model):
     pod_cidr: Cidr = IPv4Network("10.42.0.0/16")
-    svc_cidr: Cidr = IPv4Network("10.43.0.0/16")
+    service_cidr: Cidr = IPv4Network("10.43.0.0/16")
     # Talos's default unless set explicitly.
-    coredns_addr: _unsettable(IPv4Address) = Field(
-        default_factory=lambda data: _talos_cluster_dns(data["svc_cidr"])
+    coredns_address: _unsettable(IPv4Address) = Field(
+        default_factory=lambda data: _talos_cluster_dns(data["service_cidr"])
     )
     api: Api
 
     # Gates clusterDNS in talos/all/30-kubelet.yaml.
     @computed_field
     @property
-    def coredns_addr_overridden(self) -> bool:
-        return self.coredns_addr != _talos_cluster_dns(self.svc_cidr)
+    def coredns_address_overridden(self) -> bool:
+        return self.coredns_address != _talos_cluster_dns(self.service_cidr)
 
     @model_validator(mode="after")
     def check(self) -> Self:
-        if self.coredns_addr not in self.svc_cidr:
+        if self.coredns_address not in self.service_cidr:
             raise ValueError(
-                f"coredns_addr {self.coredns_addr} is not inside svc_cidr {self.svc_cidr}"
+                f"coredns_address {self.coredns_address} is not inside service_cidr {self.service_cidr}"
             )
         # The apiserver always takes the first service IP for the kubernetes
         # Service; the network and broadcast addresses are not allocatable.
         reserved = {
-            self.svc_cidr.network_address,
-            self.svc_cidr.network_address + 1,
-            self.svc_cidr.broadcast_address,
+            self.service_cidr.network_address,
+            self.service_cidr.network_address + 1,
+            self.service_cidr.broadcast_address,
         }
-        if self.coredns_addr in reserved:
+        if self.coredns_address in reserved:
             raise ValueError(
-                f"coredns_addr {self.coredns_addr} is reserved in svc_cidr {self.svc_cidr} "
+                f"coredns_address {self.coredns_address} is reserved in service_cidr {self.service_cidr} "
                 "(network, broadcast or kubernetes API service address)"
             )
         return self
@@ -363,13 +363,13 @@ class Certs(Model):
 
 
 class Bgp(Model):
-    router_addr: _unsettable(IPv4Address | None) = None
+    router_address: _unsettable(IPv4Address | None) = None
     router_asn: _unsettable(Asn | None) = None
     node_asn: _unsettable(Asn | None) = None
 
     @property
     def unset(self) -> list[str]:
-        return [name for name in ("router_addr", "router_asn", "node_asn") if getattr(self, name) is None]
+        return [name for name in ("router_address", "router_asn", "node_asn") if getattr(self, name) is None]
 
     @property
     def configured(self) -> bool:
@@ -380,7 +380,7 @@ class Bgp(Model):
         unset = self.unset
         if unset and len(unset) < 3:
             raise ValueError(
-                "bgp is partially configured: set router_addr, router_asn and "
+                "bgp is partially configured: set router_address, router_asn and "
                 f"node_asn together (missing: {', '.join(unset)})"
             )
         return self
@@ -392,7 +392,7 @@ class Talos(Model):
 
 
 class Cilium(Model):
-    loadbalancer_mode: Literal["dsr", "snat"] = "dsr"
+    load_balancer_mode: Literal["dsr", "snat"] = "dsr"
     # How gateway addresses become reachable: "l2" answers ARP for them on
     # node_cidr, "bgp" additionally advertises them to cilium.bgp's router,
     # "none" announces nothing (the network must route them to the nodes).
@@ -453,7 +453,7 @@ class Node(Model):
     address: IPv4Address
     controller: bool
     disk: Annotated[str, Field(min_length=1), AfterValidator(_disk)]
-    mac_addr: Annotated[
+    mac_address: Annotated[
         str,
         Field(pattern=r"^([0-9a-f]{2}:){5}[0-9a-f]{2}$"),
         BeforeValidator(
@@ -615,7 +615,7 @@ class Config(Model):
     @property
     def cert_sans(self) -> list[str]:
         api = self.kubernetes.api
-        return list(dict.fromkeys(["127.0.0.1", str(api.addr), *(api.tls_sans or [])]))
+        return list(dict.fromkeys(["127.0.0.1", str(api.address), *(api.tls_sans or [])]))
 
     @model_validator(mode="after")
     def check(self) -> Self:
@@ -624,7 +624,7 @@ class Config(Model):
             self.cilium.announce = "bgp" if bgp_configured else "l2"
         elif self.cilium.announce == "bgp" and not bgp_configured:
             raise ValueError(
-                "cilium.announce 'bgp' requires cilium.bgp router_addr, router_asn and node_asn"
+                "cilium.announce 'bgp' requires cilium.bgp router_address, router_asn and node_asn"
             )
         elif self.cilium.announce != "bgp" and bgp_configured:
             raise ValueError(
@@ -673,7 +673,7 @@ class Config(Model):
         cidrs = {
             "network.node_cidr": self.network.node_cidr,
             "kubernetes.pod_cidr": self.kubernetes.pod_cidr,
-            "kubernetes.svc_cidr": self.kubernetes.svc_cidr,
+            "kubernetes.service_cidr": self.kubernetes.service_cidr,
         }
         names = list(cidrs)
         for i, a in enumerate(names):
@@ -684,15 +684,15 @@ class Config(Model):
         api = self.kubernetes.api
         if not api.vip:
             controllers = [n.address for n in self.nodes if n.controller]
-            if controllers != [api.addr]:
+            if controllers != [api.address]:
                 raise ValueError(
                     "kubernetes.api.vip = false requires exactly one controller with "
-                    "kubernetes.api.addr set to its address (controllers: "
+                    "kubernetes.api.address set to its address (controllers: "
                     f"{', '.join(map(str, controllers))})"
                 )
-        elif any(n.address == api.addr for n in self.nodes):
+        elif any(n.address == api.address for n in self.nodes):
             raise ValueError(
-                f"kubernetes.api.addr {api.addr} is a node address: use an unused IP for "
+                f"kubernetes.api.address {api.address} is a node address: use an unused IP for "
                 "the API VIP, or set kubernetes.api.vip = false to serve the API on the "
                 "controller of a single-controller cluster"
             )
@@ -715,7 +715,7 @@ class Config(Model):
             | {f"nodes[{i}].address": n.address for i, n in enumerate(self.nodes)}
         )
         if api.vip:
-            addresses["kubernetes.api.addr"] = api.addr
+            addresses["kubernetes.api.address"] = api.address
         seen: dict[IPv4Address, str] = {}
         for owner, addr in addresses.items():
             if addr in seen:
@@ -724,13 +724,13 @@ class Config(Model):
         # The BGP peer is commonly the LAN router, i.e. the default gateway.
         routed = dict(gateways)
         if self.cilium_bgp_enabled:
-            router = self.cilium.bgp.router_addr
+            router = self.cilium.bgp.router_address
             if seen.get(router, "network.default_gateway") != "network.default_gateway":
                 raise ValueError(
-                    f"address {router} is used by both {seen[router]} and cilium.bgp.router_addr"
+                    f"address {router} is used by both {seen[router]} and cilium.bgp.router_address"
                 )
-            addresses["cilium.bgp.router_addr"] = router
-            routed["cilium.bgp.router_addr"] = router
+            addresses["cilium.bgp.router_address"] = router
+            routed["cilium.bgp.router_address"] = router
 
         node_cidr = self.network.node_cidr
         # /31 and /32 have no network or broadcast address (RFC 3021).
@@ -758,7 +758,7 @@ class Config(Model):
                     f"{owner} {addr} is not routable "
                     "(unspecified, loopback, link-local, multicast or reserved)"
                 )
-            for cidr_name in ("pod_cidr", "svc_cidr"):
+            for cidr_name in ("pod_cidr", "service_cidr"):
                 cidr = getattr(self.kubernetes, cidr_name)
                 if addr in cidr:
                     raise ValueError(f"{owner} {addr} is inside kubernetes.{cidr_name} {cidr}")
@@ -766,7 +766,7 @@ class Config(Model):
         # Nodes resolve names and sync time before the cluster runs.
         in_cluster = {addr: owner for owner, addr in gateways.items()}
         if api.vip:
-            in_cluster[api.addr] = "kubernetes.api.addr"
+            in_cluster[api.address] = "kubernetes.api.address"
         for field in ("dns_servers", "ntp_servers"):
             for i, addr in enumerate(getattr(self.network, field)):
                 owner = f"network.{field}[{i}]"
@@ -774,7 +774,7 @@ class Config(Model):
                     raise ValueError(f"{owner} {addr} is not usable (unspecified, loopback or multicast)")
                 if addr in in_cluster:
                     raise ValueError(f"{owner} {addr} is {in_cluster[addr]}, which only answers once the cluster runs")
-                for cidr_name in ("pod_cidr", "svc_cidr"):
+                for cidr_name in ("pod_cidr", "service_cidr"):
                     cidr = getattr(self.kubernetes, cidr_name)
                     if addr in cidr:
                         raise ValueError(f"{owner} {addr} is inside kubernetes.{cidr_name} {cidr}")
@@ -784,17 +784,17 @@ class Config(Model):
                 raise ValueError(
                     f"nodes[{i}].address {node.address} is not inside node_cidr {node_cidr}"
                 )
-        if self.kubernetes.api.addr not in node_cidr:
+        if self.kubernetes.api.address not in node_cidr:
             raise ValueError(
-                f"kubernetes.api.addr {self.kubernetes.api.addr} is not inside node_cidr {node_cidr}"
+                f"kubernetes.api.address {self.kubernetes.api.address} is not inside node_cidr {node_cidr}"
             )
         # The rendered CiliumBGPPeerConfig sets no ebgpMultihop, so eBGP
         # packets leave with TTL 1 and only reach a peer on node_cidr. iBGP
         # is not limited to one hop.
         bgp = self.cilium.bgp
-        if self.cilium_bgp_enabled and bgp.router_asn != bgp.node_asn and bgp.router_addr not in node_cidr:
+        if self.cilium_bgp_enabled and bgp.router_asn != bgp.node_asn and bgp.router_address not in node_cidr:
             raise ValueError(
-                f"cilium.bgp.router_addr {bgp.router_addr} is not inside node_cidr {node_cidr}: "
+                f"cilium.bgp.router_address {bgp.router_address} is not inside node_cidr {node_cidr}: "
                 "an eBGP peer (router_asn != node_asn) must be directly connected; "
                 "use the router's address on node_cidr"
             )
@@ -807,7 +807,7 @@ class Config(Model):
                         "(required when cilium.announce is 'l2')"
                     )
 
-        for field, label in (("name", "name"), ("mac_addr", "MAC address")):
+        for field, label in (("name", "name"), ("mac_address", "MAC address")):
             values: dict[str, int] = {}
             for i, node in enumerate(self.nodes):
                 value = getattr(node, field)

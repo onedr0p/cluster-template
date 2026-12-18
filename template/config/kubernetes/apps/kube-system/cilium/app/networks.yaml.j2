@@ -84,7 +84,7 @@ spec:
       peers:
         - name: peer-#{ cilium.bgp.router_asn }#-v4
           peerASN: #{ cilium.bgp.router_asn }#
-          peerAddress: #{ cilium.bgp.router_addr }#
+          peerAddress: #{ cilium.bgp.router_address }#
           peerConfigRef:
             name: bgp-peer-config-v4
 #% endif %#
