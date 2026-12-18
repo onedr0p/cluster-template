@@ -24,8 +24,8 @@ PREFIX="${CIDR%/*}"
 PREFIX="${PREFIX%.*}"
 # The Image Factory vanilla schematic, matching the ISO the nodes boot from.
 SCHEMATIC="376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba"
-# renovate: datasource=docker depName=ghcr.io/charmbracelet/soft-serve
-SOFT_SERVE_VERSION="v0.12.4"
+# renovate: datasource=docker depName=ghcr.io/urutau-ltd/git-cone
+GIT_CONE_VERSION="v0.15.1"
 
 if [ -n "${E2E_CONTROLPLANE_IPS:-}" ]; then
     PROVISIONED=true
@@ -102,18 +102,17 @@ start_git_server() {
     docker run --detach --rm --name "$GIT_SERVER_CONTAINER" \
         --publish "127.0.0.1:$GIT_PORT:23232" \
         --publish "$GIT_HOST:$GIT_PORT:23232" \
-        --env SOFT_SERVE_GIT_ENABLED=false \
-        --env SOFT_SERVE_LFS_ENABLED=false \
-        --env SOFT_SERVE_SSH_LISTEN_ADDR=127.0.0.1:23231 \
-        --env SOFT_SERVE_STATS_ENABLED=false \
-        --entrypoint /bin/sh \
-        "ghcr.io/charmbracelet/soft-serve:$SOFT_SERVE_VERSION" \
-        -c 'set -eu; ssh-keygen -q -t ed25519 -N "" -f /tmp/admin; export SOFT_SERVE_INITIAL_ADMIN_KEYS="$(cat /tmp/admin.pub)"; /usr/local/bin/soft serve & pid=$!; until ssh -q -i /tmp/admin -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -p 23231 localhost settings anon-access read-write; do sleep 1; done; ssh -q -i /tmp/admin -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -p 23231 localhost repo create repo; wait "$pid"' \
+        --env GIT_CONE_ANON_ACCESS=read-write \
+        --env GIT_CONE_DEFAULT_REPO=repo \
+        --env GIT_CONE_LFS_ENABLED=false \
+        --env GIT_CONE_SSH_ENABLED=false \
+        --env GIT_CONE_STATS_ENABLED=false \
+        "ghcr.io/urutau-ltd/git-cone:$GIT_CONE_VERSION" \
         >/dev/null
     deadline=$((SECONDS + 60))
     until git ls-remote "$GIT_PUSH_URL" >/dev/null 2>&1; do
         if (( SECONDS >= deadline )); then
-            mise run //:log fatal "Soft Serve is not reachable"
+            mise run //:log fatal "git-cone is not reachable"
         fi
         sleep 1
     done
@@ -180,7 +179,7 @@ mise run configure
 # cluster — the same push-then-bootstrap flow the README walks users through.
 echo "==> publishing rendered repo"
 mkdir -p "$STATE/gitwork"
-cp -r kubernetes "$STATE/gitwork/"
+cp -R kubernetes "$STATE/gitwork/"
 git -C "$STATE/gitwork" init --quiet --initial-branch main
 git -C "$STATE/gitwork" add --all
 git -C "$STATE/gitwork" -c user.name=e2e -c user.email=e2e@cluster.local \
