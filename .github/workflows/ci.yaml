@@ -40,16 +40,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Setup mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: aqua:home-operations/flate
 
+      # --base skips the root Kustomization, so it misses errors from the flux-instance patches applied to every app
       - name: Run Flate
-        env:
-          FLATE_BASE: ${{ github.event.repository.default_branch }}
         run: flate test -p ./kubernetes/apps
 
   zizmor:
