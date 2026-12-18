@@ -358,6 +358,9 @@ mise run //talos:apply-node <node>
 # e.g. mise run //talos:apply-node k8s-0
 ```
 
+> [!WARNING]
+> Do not re-run `mise run //bootstrap:talos` to roll out config changes. On a running cluster it applies them to every node with no diff and no prompt. It also does not wait for each control plane node to settle.
+
 ### 🧩 Adding your own Talos patches
 
 [topf](https://postfinance.github.io/topf/main/configuration-model/) merges every patch it finds in these directories under `talos/`, in this order and alphabetically within each, later patches taking precedence:
