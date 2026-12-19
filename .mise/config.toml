@@ -17,7 +17,7 @@ helm = "4.3.3"
 helmfile = "1.9.0"
 jq = "1.8.2"
 kubeconform = "0.8.0"
-kubectl = "1.37.4"
+kubectl = "1.38.0"
 kustomize = "5.8.3"
 lefthook = "2.3.3"
 "github:oxc-project/oxc" = { version = "0.83.0", version_prefix = "oxfmt_v", matching_regex = "^oxfmt-", rename_exe = "oxfmt" }
