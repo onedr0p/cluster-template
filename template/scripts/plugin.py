@@ -1,10 +1,12 @@
 import base64
 import re
 from pathlib import Path
+from typing import Any
 
 import addons
 import makejinja
 import validate
+from jinja2 import Environment
 
 
 def read_file(file_path: str) -> str:
@@ -38,8 +40,17 @@ def b64encode(value: str) -> str:
     return base64.b64encode(value.encode()).decode()
 
 
+# validate.load keeps an unset optional as None, which StrictUndefined
+# accepts and Jinja prints as the text "None".
+def _reject_none(value: Any) -> Any:
+    if value is None:
+        raise ValueError("the template prints a value that is not set: test it first")
+    return value
+
+
 class Plugin(makejinja.plugin.Plugin):
-    def __init__(self, data: makejinja.plugin.Data) -> None:
+    def __init__(self, data: makejinja.plugin.Data, env: Environment) -> None:
+        env.finalize = _reject_none
         self.apps = data["addon_apps"]
         self.addons = [
             validate.ADDONS[name] for name, addon in data["addons"].items() if addon["enabled"]

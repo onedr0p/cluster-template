@@ -449,7 +449,7 @@ def _mac(value: Any) -> Any:
 
 
 class Node(Model):
-    name: str = Field(pattern=r"^[a-z0-9][a-z0-9\-]{0,61}[a-z0-9]$|^[a-z0-9]$")
+    name: str = Field(pattern=rf"^{DNS_LABEL}$")
     address: IPv4Address
     controller: bool
     disk: Annotated[str, Field(min_length=1), AfterValidator(_disk)]
@@ -504,11 +504,6 @@ class Config(Model):
     talos: Talos = Talos()
     addons: Addons = Addons()
     nodes: list[Node] = Field(min_length=1)
-
-    @computed_field
-    @property
-    def cilium_bgp_enabled(self) -> bool:
-        return self.cilium.announce == "bgp"
 
     @property
     def enabled_addons(self) -> dict[str, Addon]:
@@ -583,6 +578,11 @@ class Config(Model):
     @property
     def controller_count(self) -> int:
         return sum(1 for node in self.nodes if node.controller)
+
+    @computed_field
+    @property
+    def replicas(self) -> int:
+        return 2 if len(self.nodes) > 1 else 1
 
     # makejinja only renders these apps of the enabled add-ons, by namespace.
     @computed_field
@@ -681,6 +681,11 @@ class Config(Model):
                 if cidrs[a].overlaps(cidrs[b]):
                     raise ValueError(f"{a} {cidrs[a]} overlaps {b} {cidrs[b]}")
 
+        def reject_in_cluster(owner: str, addr: IPv4Address) -> None:
+            for name in ("kubernetes.pod_cidr", "kubernetes.service_cidr"):
+                if addr in cidrs[name]:
+                    raise ValueError(f"{owner} {addr} is inside {name} {cidrs[name]}")
+
         api = self.kubernetes.api
         if not api.vip:
             controllers = [n.address for n in self.nodes if n.controller]
@@ -723,7 +728,7 @@ class Config(Model):
             seen[addr] = owner
         # The BGP peer is commonly the LAN router, i.e. the default gateway.
         routed = dict(gateways)
-        if self.cilium_bgp_enabled:
+        if self.cilium.announce == "bgp":
             router = self.cilium.bgp.router_address
             if seen.get(router, "network.default_gateway") != "network.default_gateway":
                 raise ValueError(
@@ -758,10 +763,7 @@ class Config(Model):
                     f"{owner} {addr} is not routable "
                     "(unspecified, loopback, link-local, multicast or reserved)"
                 )
-            for cidr_name in ("pod_cidr", "service_cidr"):
-                cidr = getattr(self.kubernetes, cidr_name)
-                if addr in cidr:
-                    raise ValueError(f"{owner} {addr} is inside kubernetes.{cidr_name} {cidr}")
+            reject_in_cluster(owner, addr)
 
         # Nodes resolve names and sync time before the cluster runs.
         in_cluster = {addr: owner for owner, addr in gateways.items()}
@@ -774,10 +776,7 @@ class Config(Model):
                     raise ValueError(f"{owner} {addr} is not usable (unspecified, loopback or multicast)")
                 if addr in in_cluster:
                     raise ValueError(f"{owner} {addr} is {in_cluster[addr]}, which only answers once the cluster runs")
-                for cidr_name in ("pod_cidr", "service_cidr"):
-                    cidr = getattr(self.kubernetes, cidr_name)
-                    if addr in cidr:
-                        raise ValueError(f"{owner} {addr} is inside kubernetes.{cidr_name} {cidr}")
+                reject_in_cluster(owner, addr)
 
         for i, node in enumerate(self.nodes):
             if node.address not in node_cidr:
@@ -792,7 +791,7 @@ class Config(Model):
         # packets leave with TTL 1 and only reach a peer on node_cidr. iBGP
         # is not limited to one hop.
         bgp = self.cilium.bgp
-        if self.cilium_bgp_enabled and bgp.router_asn != bgp.node_asn and bgp.router_address not in node_cidr:
+        if self.cilium.announce == "bgp" and bgp.router_asn != bgp.node_asn and bgp.router_address not in node_cidr:
             raise ValueError(
                 f"cilium.bgp.router_address {bgp.router_address} is not inside node_cidr {node_cidr}: "
                 "an eBGP peer (router_asn != node_asn) must be directly connected; "
@@ -836,6 +835,13 @@ class ConfigError(Exception):
     pass
 
 
+def parse(raw: dict[str, Any]) -> Config:
+    try:
+        return Config.model_validate(raw)
+    except ValidationError as e:
+        raise ConfigError(format_errors(e)) from None
+
+
 # Validate config_file and return the defaulted config as a plain dict.
 # Raises ConfigError with a human-readable message.
 def load(config_file: str = "cluster.toml") -> dict[str, Any]:
@@ -847,15 +853,10 @@ def load(config_file: str = "cluster.toml") -> dict[str, Any]:
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: invalid TOML: {e}") from None
 
-    try:
-        config = Config.model_validate(raw)
-    except ValidationError as e:
-        raise ConfigError(format_errors(e)) from None
-
     # Unset optionals stay in the dump as None rather than being dropped:
     # makejinja renders with StrictUndefined, so a template testing
     # network.vlan_tag needs the key to exist.
-    return config.model_dump(mode="json", by_alias=True)
+    return parse(raw).model_dump(mode="json", by_alias=True)
 
 
 # JSON Schema for editor completion and validation of cluster.toml (taplo's

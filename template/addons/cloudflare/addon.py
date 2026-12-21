@@ -1,10 +1,10 @@
 import base64
 import json
 from pathlib import Path
-from typing import Annotated, Self
+from typing import Annotated
 
 from addons import IssuerAddon
-from pydantic import StringConstraints, model_validator
+from pydantic import StringConstraints
 
 TUNNEL_FILE = Path("cloudflare-tunnel.json")
 
@@ -36,15 +36,10 @@ def cloudflare_tunnel_token() -> str:
 class Cloudflare(IssuerAddon):
     issuer = "letsencrypt-production"
     functions = (cloudflare_tunnel_id, cloudflare_tunnel_token)
+    required = ("token",)
 
     token: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     tunnel: bool = False
-
-    @model_validator(mode="after")
-    def check(self) -> Self:
-        if self.enabled and not self.token:
-            raise ValueError("token is required when the add-on is enabled")
-        return self
 
     def skipped_apps(self, config) -> set[str]:
         skipped = set()
