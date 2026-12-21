@@ -9,8 +9,8 @@ At its core, this project uses [makejinja](https://github.com/mirkolenz/makejinj
 A Kubernetes cluster deployed with [Talos Linux](https://github.com/siderolabs/talos) and an opinionated implementation of [Flux](https://github.com/fluxcd/flux2) syncing from the Git provider of your choice (GitHub, GitLab, Gitea, Forgejo, Codeberg or self-hosted), [sops](https://github.com/getsops/sops) to manage secrets and, as an optional add-on, [cloudflared](https://github.com/cloudflare/cloudflared) to access applications external to your local network.
 
 - **Required:** Some knowledge of [Containers](https://opencontainers.org/), [YAML](https://noyaml.com/), [Git](https://git-scm.com/), and a **domain**. The Cloudflare add-on requires a **Cloudflare account**; internal-only clusters and clusters that you expose through another DNS host don't.
-- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [envoy-gateway](https://github.com/envoyproxy/gateway) for ingress.
-- **Optional add-ons:** Cloudflare ([external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared)) for public DNS, trusted certificates and ingress, [spegel](https://github.com/spegel-org/spegel), and for home DNS either [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) or [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi or Pi-hole. See [Add-ons](#add-ons).
+- **Included components:** [flux](https://github.com/fluxcd/flux2), [cilium](https://github.com/cilium/cilium), [cert-manager](https://github.com/cert-manager/cert-manager), [reloader](https://github.com/stakater/Reloader), [coredns](https://github.com/coredns/coredns), [metrics-server](https://github.com/kubernetes-sigs/metrics-server), [tuppr](https://github.com/home-operations/tuppr) and [prometheus-operator-crds](https://github.com/prometheus-community/helm-charts/tree/main/charts/prometheus-operator-crds). The template also includes [envoy-gateway](https://github.com/envoyproxy/gateway) for ingress.
+- **Optional add-ons:** Cloudflare ([external-dns](https://github.com/kubernetes-sigs/external-dns) and [cloudflared](https://github.com/cloudflare/cloudflared)) for public DNS, trusted certificates and ingress, [spegel](https://github.com/spegel-org/spegel), [descheduler](https://github.com/kubernetes-sigs/descheduler), and for home DNS either [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) or [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi or Pi-hole. See [Add-ons](#add-ons).
 
 **Other features include:**
 
@@ -387,8 +387,22 @@ params:
 
 ### ⬆️ Updating Talos and Kubernetes versions
 
-> [!TIP]
-> Ensure the `talosVersion` and `kubernetesVersion` in `topf.yaml` are up-to-date with the version you wish to upgrade to.
+[tuppr](https://github.com/home-operations/tuppr) upgrades Talos and Kubernetes from inside the cluster. It upgrades one node at a time and checks the health of each node before it continues. The target versions are in `kubernetes/apps/tuppr-system/tuppr/upgrades/`: `talosupgrade.yaml` for Talos and `kubernetesupgrade.yaml` for Kubernetes. Renovate changes each version in that directory and in `topf.yaml` in the same PR. When you merge the PR, Flux applies the new version and tuppr rolls it out.
+
+```sh
+# Show the phase of each upgrade
+kubectl get talosupgrade,kubernetesupgrade
+```
+
+> [!IMPORTANT]
+> Keep `talosVersion` and `kubernetesVersion` in `topf.yaml` the same as the versions in tuppr's files. `//talos:apply` and `//talos:apply-node` write `kubernetesVersion` from `topf.yaml` into the machine configurations, without tuppr's version skew and health checks. After a Kubernetes version change, wait until the `KubernetesUpgrade` phase is `Completed` before you apply a configuration.
+
+To upgrade by hand, first suspend both upgrades. tuppr moves every node to the versions in its resources, and that can be a downgrade.
+
+```sh
+kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend="true"
+kubectl annotate kubernetesupgrade kubernetes tuppr.home-operations.com/suspend="true"
+```
 
 ```sh
 # Upgrade talos on a node
@@ -401,8 +415,12 @@ mise run //talos:upgrade-node <node>
 mise run //talos:upgrade-k8s
 ```
 
-> [!IMPORTANT]
-> After a `kubernetesVersion` bump in `topf.yaml` (e.g. from a Renovate PR), run `mise run //talos:upgrade-k8s` **before** any `//talos:apply` or `//talos:apply-node`. An apply pushes the new version straight into the machine configs without `upgrade-k8s`'s version skew and readiness checks.
+Then set the new versions in `topf.yaml` and in tuppr's files, and push the change. After Flux applies it, resume both upgrades:
+
+```sh
+kubectl annotate talosupgrade talos tuppr.home-operations.com/suspend-
+kubectl annotate kubernetesupgrade kubernetes tuppr.home-operations.com/suspend-
+```
 
 ### ➕ Adding a node to your cluster
 
@@ -525,6 +543,7 @@ An add-on is an optional application that the template renders only when you ena
 
 - Cloudflare (`[addons.cloudflare]`) issues the wildcard certificate from Let's Encrypt, unless `certs.cluster_issuer` names your own issuer. If `gateways.external` is set, [external-dns](https://github.com/kubernetes-sigs/external-dns) also publishes your public DNS records. With `tunnel = true`, [cloudflared](https://github.com/cloudflare/cloudflared) connects the external gateway to the internet. See [Stage 4](#stage-4-cloudflare-configuration).
 - [spegel](https://github.com/spegel-org/spegel) (`[addons.spegel]`) mirrors container images between nodes.
+- [descheduler](https://github.com/kubernetes-sigs/descheduler) (`[addons.descheduler]`) evicts pods that no longer fit their scheduling rules, and pods on busy nodes while other nodes are idle. The scheduler then places them again.
 - [k8s_gateway](https://github.com/k8s-gateway/k8s_gateway) (`[addons.k8s-gateway]`) serves DNS for the hostnames of your `HTTPRoutes` from inside the cluster. See [Home DNS](#-home-dns).
 - [external-dns](https://github.com/kubernetes-sigs/external-dns) for UniFi (`[addons.unifi-dns]`) writes the hostnames of your `HTTPRoutes` to the DNS of a UniFi controller. You cannot enable it together with `k8s-gateway`.
 - [external-dns](https://github.com/kubernetes-sigs/external-dns) for Pi-hole (`[addons.pihole-dns]`) does the same for a Pi-hole. You cannot enable it together with `k8s-gateway`.

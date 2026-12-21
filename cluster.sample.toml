@@ -341,6 +341,15 @@ schematic_id = ""
 # [addons.spegel]
 # enabled = true
 
+# Descheduler evicts pods that no longer fit their scheduling rules, and pods
+# on busy nodes while other nodes are idle, so that the scheduler places them
+# again. Only useful on a cluster with more than one node.
+# REF: https://github.com/kubernetes-sigs/descheduler
+# OPTIONAL. Default: false
+
+# [addons.descheduler]
+# enabled = true
+
 # k8s_gateway serves DNS for the hostnames of your HTTPRoutes from inside
 # the cluster. Point your home DNS server's conditional forwarder for
 # domain.name at `gateway` to enable split-DNS resolution from your LAN.
