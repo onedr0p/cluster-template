@@ -6,7 +6,13 @@ KUBERNETES_DIR="${1:?Kubernetes location not specified}"
 
 SECRET_DOMAIN="${SECRET_DOMAIN:-example.com}"
 
+# kubeconform runs once per kustomization and keeps schemas in memory only.
+cache="$(mktemp -d)"
+trap 'rm -rf "${cache}"' EXIT
+
 kubeconform_args=(
+    "-cache"
+    "${cache}"
     "-strict"
     "-ignore-missing-schemas"
     "-skip"
