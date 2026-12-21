@@ -347,13 +347,22 @@ def test_cloudflare_addon_apps_and_issuer(fixture: str, overrides: dict, apps: s
 
 def test_skipped_addon_app_is_not_rendered():
     data = parse(config_from("direct.toml")).model_dump(mode="json", by_alias=True)
-    rendered = plugin.Plugin(data).rendered
+    rendered = plugin.Plugin(data, jinja2.Environment()).rendered
     network = addons.config_dir("cloudflare") / "kubernetes/apps/network"
     assert rendered(network)
     assert rendered(network / "cloudflare-dns/app/helmrelease.yaml.j2")
     assert not rendered(network / "cloudflare-tunnel")
     assert not rendered(network / "cloudflare-tunnel/app/helmrelease.yaml.j2")
     assert rendered(Path("template/config/kubernetes/apps/network/envoy-gateway/ks.yaml.j2"))
+
+
+def test_template_cannot_print_an_unset_value():
+    env = jinja2.Environment()
+    plugin.Plugin(parse(config_from("private.toml")).model_dump(mode="json", by_alias=True), env)
+    template = env.from_string("vlan: {{ vlan_tag }}")
+    assert template.render(vlan_tag=100) == "vlan: 100"
+    with pytest.raises(ValueError, match="prints a value that is not set"):
+        template.render(vlan_tag=None)
 
 
 def test_default_gateway_derived_from_node_cidr():
