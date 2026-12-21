@@ -2,10 +2,10 @@
 name = "cluster-template"
 version = "0.0.0"
 requires-python = ">=3.14"
-dependencies = ["makejinja==2.9.2", "pydantic==2.14.4"]
+dependencies = ["makejinja==2.9.2", "pydantic==2.14.4", "pyyaml==6.0.5"]
 
 [dependency-groups]
-dev = ["pytest>=8", "pyyaml>=6", "ruff>=0.17.5"]
+dev = ["pytest>=8", "ruff>=0.17.5"]
 
 [tool.pytest.ini_options]
 pythonpath = ["template/scripts"]
