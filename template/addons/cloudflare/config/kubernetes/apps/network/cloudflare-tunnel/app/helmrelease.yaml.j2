@@ -14,7 +14,7 @@ spec:
   values:
     controllers:
       cloudflare-tunnel:
-        replicas: #{ 2 if nodes | length > 1 else 1 }#
+        replicas: #{ replicas }#
         strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"

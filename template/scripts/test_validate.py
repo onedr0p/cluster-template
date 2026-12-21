@@ -17,48 +17,37 @@ import plugin
 import pytest
 import render
 import yaml
-from pydantic import ValidationError
 from validate import (
     ADDONS,
     KNOWN_HOSTS,
     Config,
     ConfigError,
-    format_errors,
     load,
+    parse,
     schema,
 )
 
 REPO_ROOT = Path(__file__).parents[2]
 VALID = sorted((REPO_ROOT / ".github/template-tests/valid").glob("*.toml"))
-INVALID = sorted((REPO_ROOT / ".github/template-tests/invalid").glob("*.toml"))
-
-# The error each invalid fixture must be rejected with; a fixture rejected for
-# any other reason is not testing what its header says it tests.
-INVALID_REASONS = {
-    "bad-bgp-asn": r"router_asn: '4294967296' must be in the range 1-4294967295",
-    "bad-mac-address": r"nodes\.0\.mac_address: String should match pattern",
-    "bad-repo-url": r"repository\.url: String should match pattern",
-    "bad-vlan-tag": r"network\.vlan_tag: '5000' must be in the range 1-4094",
-    "duplicate-gateway-addrs": r"used by both gateways\.internal and addons\.k8s-gateway\.gateway",
-    "duplicate-node-names": r"duplicate node name 'k8s-0' on nodes\[0\] and nodes\[1\]",
-    "gateway-node-collision": r"used by both gateways\.internal and nodes\[0\]\.address",
-    "missing-cloudflare-token": r"addons\.cloudflare: token is required when the add-on is enabled",
-    "missing-external-gateway": r"addons\.cloudflare: tunnel requires gateways\.external",
-    "missing-known-hosts": r"known_hosts is required for ssh:// URLs to 'git\.example\.com'",
-    "missing-schematic": r"nodes\[0\]\.schematic_id is required",
-    "nested-cidr-overlap": r"node_cidr 10\.42\.128\.0/17 overlaps kubernetes\.pod_cidr 10\.42\.0\.0/16",
-    "no-controller": r"at least one node must have controller = true",
-    "node-addr-outside-cidr": r"nodes\[0\]\.address 192\.168\.1\.100 is not inside node_cidr",
-    "node-uses-gateway-addr": r"used by both network\.default_gateway and nodes\[0\]\.address",
-    "non-canonical-cidr": r"has host bits set; did you mean 10\.10\.10\.0/24",
-    "overlapping-cidrs": r"node_cidr 10\.42\.0\.0/16 overlaps kubernetes\.pod_cidr 10\.42\.0\.0/16",
-    "partial-bgp": r"partially configured: set router_address, router_asn and node_asn together \(missing: node_asn\)",
-    "tiny-svc-cidr": r"coredns_address 10\.43\.0\.10 is not inside service_cidr 10\.43\.0\.0/29",
-}
 
 # Rejections expressed as one override on a valid fixture:
-# (fixture, dotted key, value, expected error).
+# (fixture, dotted key, value, expected error). The value None removes the key.
 REJECTIONS = {
+    "bad-bgp-asn": ("public.toml", "cilium.bgp.router_asn", "4294967296", r"router_asn: '4294967296' must be in the range 1-4294967295"),
+    "partial-bgp": ("public.toml", "cilium.bgp.node_asn", None, r"partially configured: set router_address, router_asn and node_asn together \(missing: node_asn\)"),
+    "bad-mac-address": ("private.toml", "nodes.0.mac_address", "AABBCCDDEEFF", r"nodes\.0\.mac_address: String should match pattern"),
+    "bad-repo-url": ("private.toml", "repository.url", "git@github.com:onedr0p/cluster-template.git", r"repository\.url: String should match pattern"),
+    "duplicate-gateway-addrs": ("private.toml", "addons.k8s-gateway.gateway", "10.10.10.252", r"used by both gateways\.internal and addons\.k8s-gateway\.gateway"),
+    "duplicate-node-names": ("private.toml", "nodes.1.name", "k8s-0", r"duplicate node name 'k8s-0' on nodes\[0\] and nodes\[1\]"),
+    "gateway-node-collision": ("private.toml", "nodes.0.address", "10.10.10.252", r"used by both gateways\.internal and nodes\[0\]\.address"),
+    "node-uses-gateway-addr": ("private.toml", "nodes.0.address", "10.10.10.1", r"used by both network\.default_gateway and nodes\[0\]\.address"),
+    "node-addr-outside-cidr": ("private.toml", "nodes.0.address", "192.168.1.100", r"nodes\[0\]\.address 192\.168\.1\.100 is not inside node_cidr"),
+    "missing-cloudflare-token": ("public.toml", "addons.cloudflare.token", None, r"addons\.cloudflare: token is required when the add-on is enabled"),
+    "missing-schematic": ("private.toml", "nodes.0.schematic_id", None, r"nodes\[0\]\.schematic_id is required"),
+    "non-canonical-cidr": ("private.toml", "network.node_cidr", "10.10.10.5/24", r"has host bits set; did you mean 10\.10\.10\.0/24"),
+    "overlapping-cidrs": ("private.toml", "network.node_cidr", "10.42.0.0/16", r"node_cidr 10\.42\.0\.0/16 overlaps kubernetes\.pod_cidr 10\.42\.0\.0/16"),
+    "nested-cidr-overlap": ("private.toml", "network.node_cidr", "10.42.128.0/17", r"node_cidr 10\.42\.128\.0/17 overlaps kubernetes\.pod_cidr 10\.42\.0\.0/16"),
+    "tiny-svc-cidr": ("private.toml", "kubernetes.service_cidr", "10.43.0.0/29", r"coredns_address 10\.43\.0\.10 is not inside service_cidr 10\.43\.0\.0/29"),
     "invalid-cidr": ("private.toml", "network.node_cidr", "10.10.10.0/33", r"'10\.10\.10\.0/33' is not a valid IPv4 CIDR"),
     "node-cidr-without-prefix": ("private.toml", "network.node_cidr", "10.10.10.0", r"network\.node_cidr: '10\.10\.10\.0' has no prefix length, e\.g\. 10\.10\.10\.0/24"),
     "integer-cidr": ("private.toml", "network.node_cidr", 167772160, r"network\.node_cidr: '167772160' is not a valid IPv4 CIDR"),
@@ -164,42 +153,25 @@ def test_valid_fixture_accepted(fixture: Path):
     load(str(fixture))
 
 
-def test_every_invalid_fixture_has_an_expected_reason():
-    assert sorted(INVALID_REASONS) == [p.stem for p in INVALID]
-
-
-@pytest.mark.parametrize("fixture", INVALID, ids=lambda p: p.stem)
-def test_invalid_fixture_rejected(fixture: Path):
-    with pytest.raises(ConfigError, match=INVALID_REASONS[fixture.stem]):
-        load(str(fixture))
-
-
-def _load_raw(raw: dict) -> Config:
-    try:
-        return Config.model_validate(raw)
-    except ValidationError as e:
-        raise ConfigError(format_errors(e)) from None
-
-
 @pytest.mark.parametrize(("fixture", "key", "value", "reason"), REJECTIONS.values(), ids=REJECTIONS.keys())
 def test_override_rejected(fixture: str, key: str, value, reason: str):
-    _load_raw(config_from(fixture))
+    parse(config_from(fixture))
     with pytest.raises(ConfigError, match=reason):
-        _load_raw(config_from(fixture, **{key: value}))
+        parse(config_from(fixture, **{key: value}))
 
 
 def test_deploy_key_pins_bundled_and_user_host_keys():
     entry = f"git.example.com {KNOWN_HOST_KEY}"
-    repository = _load_raw(config_from("private.toml", **{"repository.known_hosts": entry})).repository
+    repository = parse(config_from("private.toml", **{"repository.known_hosts": entry})).repository
     *bundled, last = repository.all_known_hosts.splitlines()
     assert last == entry
     assert {line.split()[0] for line in bundled} == set(KNOWN_HOSTS)
-    assert _load_raw(config_from("private.toml")).repository.all_known_hosts.splitlines() == bundled
+    assert parse(config_from("private.toml")).repository.all_known_hosts.splitlines() == bundled
 
 
 def test_ssh_port_on_bundled_host_needs_no_known_hosts():
     raw = config_from("private.toml", **{"repository.url": "ssh://git@github.com:22/onedr0p/cluster-template.git"})
-    assert _load_raw(raw).repository.known_hosts == ""
+    assert parse(raw).repository.known_hosts == ""
 
 
 KNOWN_HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
@@ -218,7 +190,7 @@ def test_known_hosts_entry_for_custom_port_accepted(hosts: str):
             "repository.known_hosts": f"# comment\n\n{hosts} {KNOWN_HOST_KEY}\n",
         },
     )
-    _load_raw(raw)
+    parse(raw)
 
 
 def test_known_hosts_for_bundled_host_on_custom_port():
@@ -229,39 +201,39 @@ def test_known_hosts_for_bundled_host_on_custom_port():
             "repository.known_hosts": f"[github.com]:2222 {KNOWN_HOST_KEY}",
         },
     )
-    _load_raw(raw)
+    parse(raw)
 
 
 @pytest.mark.parametrize("branch", ["main", "feature/new-thing", "release-1.0", "renovate/flux-2.x", "user@dev"])
 def test_branch_names_accepted(branch: str):
-    assert _load_raw(config_from("private.toml", **{"repository.branch": branch})).repository.branch == branch
+    assert parse(config_from("private.toml", **{"repository.branch": branch})).repository.branch == branch
 
 
 def test_encrypt_disk_with_secureboot_accepted():
-    node = _load_raw(config_from("private.toml")).nodes[1]
+    node = parse(config_from("private.toml")).nodes[1]
     assert (node.secureboot, node.encrypt_disk) == (True, True)
-    node = _load_raw(config_from("private.toml", **{"nodes.1.encrypt_disk": False, "nodes.1.secureboot": False})).nodes[1]
+    node = parse(config_from("private.toml", **{"nodes.1.encrypt_disk": False, "nodes.1.secureboot": False})).nodes[1]
     assert (node.secureboot, node.encrypt_disk) == (False, False)
 
 
 def test_ibgp_router_may_leave_node_cidr():
     raw = config_from("public.toml", **{"cilium.bgp.router_address": "10.10.1.1", "cilium.bgp.node_asn": 64513})
-    assert _load_raw(raw).cilium_bgp_enabled is True
+    assert parse(raw).cilium.announce == "bgp"
 
 
 def test_pod_cidr_fits_one_block_per_node():
     raw = config_from("private.toml", **{"kubernetes.pod_cidr": "10.42.0.0/23"})
     assert len(raw["nodes"]) == 2
-    _load_raw(raw)
+    parse(raw)
     raw["nodes"] = raw["nodes"][:1]
     raw["kubernetes"]["pod_cidr"] = "10.42.0.0/24"
-    _load_raw(raw)
+    parse(raw)
 
 
 @pytest.mark.parametrize("module", ["nvidia-drm", "i2c_dev", "xt_TPROXY"])
 def test_kernel_module_names_accepted(module: str):
     raw = config_from("private.toml", **{"nodes.0.kernel_modules": [module]})
-    assert _load_raw(raw).nodes[0].kernel_modules == [module]
+    assert parse(raw).nodes[0].kernel_modules == [module]
 
 
 KERNEL_DISK_NAMES = [
@@ -273,7 +245,7 @@ KERNEL_DISK_NAMES = [
 @pytest.mark.parametrize("name", KERNEL_DISK_NAMES)
 def test_bare_kernel_disk_name_rejected(name: str):
     with pytest.raises(ConfigError, match=rf"'{name}' looks like a kernel device name; use '/dev/{name}', or a /dev/disk/by-id/ path"):
-        _load_raw(config_from("private.toml", **{"nodes.0.disk": name}))
+        parse(config_from("private.toml", **{"nodes.0.disk": name}))
 
 
 @pytest.mark.parametrize(
@@ -287,19 +259,19 @@ def test_bare_kernel_disk_name_rejected(name: str):
 )
 def test_partition_disk_rejected(disk: str, whole: str):
     with pytest.raises(ConfigError, match=rf"'{re.escape(disk)}' is a partition; Talos installs to a whole disk, e\.g\. '{re.escape(whole)}'"):
-        _load_raw(config_from("private.toml", **{"nodes.0.disk": disk}))
+        parse(config_from("private.toml", **{"nodes.0.disk": disk}))
 
 
 @pytest.mark.parametrize("disk", ["/dev/disk/by-partuuid/0b8f2b5e-01", "/dev/disk/by-partlabel/EFI"])
 def test_partition_symlink_disk_rejected(disk: str):
     with pytest.raises(ConfigError, match=rf"'{re.escape(disk)}' is a partition; Talos installs to a whole disk"):
-        _load_raw(config_from("private.toml", **{"nodes.0.disk": disk}))
+        parse(config_from("private.toml", **{"nodes.0.disk": disk}))
 
 
 @pytest.mark.parametrize("disk", [" /dev/sda", "S64DNX0R123456 ", "ab\nc", "a\x85b", "a\u2028b", 'ab"c', "ab\\c", "ab: c", "ab #c"])
 def test_disk_with_unsafe_characters_rejected(disk: str):
     with pytest.raises(ConfigError, match="must not contain control characters, double quotes, backslashes"):
-        _load_raw(config_from("private.toml", **{"nodes.0.disk": disk}))
+        parse(config_from("private.toml", **{"nodes.0.disk": disk}))
 
 
 @pytest.mark.parametrize(
@@ -322,23 +294,23 @@ def test_disk_with_unsafe_characters_rejected(disk: str):
     ],
 )
 def test_disk_paths_and_serials_accepted(disk: str):
-    assert _load_raw(config_from("private.toml", **{"nodes.0.disk": disk})).nodes[0].disk == disk
+    assert parse(config_from("private.toml", **{"nodes.0.disk": disk})).nodes[0].disk == disk
 
 
 @pytest.mark.parametrize("mac", ["AA:BB:CC:DD:EE:0F", "aa-bb-cc-dd-ee-0f", " Aa:bB:cc:dd:ee:0f "])
 def test_mac_address_normalised(mac: str):
-    assert _load_raw(config_from("private.toml", **{"nodes.0.mac_address": mac})).nodes[0].mac_address == "aa:bb:cc:dd:ee:0f"
+    assert parse(config_from("private.toml", **{"nodes.0.mac_address": mac})).nodes[0].mac_address == "aa:bb:cc:dd:ee:0f"
 
 
 def test_dns_and_ntp_servers_may_be_lan_hosts():
     # The router, a node or a link-local resolver are all reachable at boot.
     raw = config_from("private.toml", **{"network.dns_servers": ["10.10.10.1", "10.10.10.101", "169.254.169.253"], "network.ntp_servers": ["10.10.10.1"]})
-    _load_raw(raw)
+    parse(raw)
 
 
 def test_bgp_router_may_be_the_default_gateway():
     raw = config_from("public.toml", **{"cilium.bgp.router_address": "10.10.10.1"})
-    config = _load_raw(raw)
+    config = parse(raw)
     assert config.cilium.bgp.router_address == config.network.default_gateway
 
 
@@ -359,14 +331,14 @@ ISSUER, DNS, TUNNEL = "cloudflare-issuer", "cloudflare-dns", "cloudflare-tunnel"
     ],
 )
 def test_cloudflare_addon_apps_and_issuer(fixture: str, overrides: dict, apps: set[str], issuer: str):
-    cfg = _load_raw(config_from(fixture, **overrides))
+    cfg = parse(config_from(fixture, **overrides))
     rendered = {app for found in cfg.addon_apps.values() for app in found}
     assert rendered & {ISSUER, DNS, TUNNEL} == apps
     assert cfg.cluster_issuer == issuer
 
 
 def test_skipped_addon_app_is_not_rendered():
-    data = _load_raw(config_from("direct.toml")).model_dump(mode="json", by_alias=True)
+    data = parse(config_from("direct.toml")).model_dump(mode="json", by_alias=True)
     rendered = plugin.Plugin(data).rendered
     network = addons.config_dir("cloudflare") / "kubernetes/apps/network"
     assert rendered(network)
@@ -379,36 +351,36 @@ def test_skipped_addon_app_is_not_rendered():
 def test_default_gateway_derived_from_node_cidr():
     raw = config_from("private.toml")
     assert "default_gateway" not in raw["network"]
-    data = _load_raw(raw).model_dump(mode="json")
+    data = parse(raw).model_dump(mode="json")
     assert data["network"]["default_gateway"] == "10.10.10.1"
 
 
 def test_coredns_address_default_and_override():
-    kubernetes = _load_raw(config_from("private.toml")).kubernetes
+    kubernetes = parse(config_from("private.toml")).kubernetes
     assert str(kubernetes.coredns_address) == "10.43.0.10"
     assert kubernetes.coredns_address_overridden is False
     raw = config_from("private.toml", **{"kubernetes.service_cidr": "10.96.0.0/12"})
-    assert _load_raw(raw).kubernetes.coredns_address_overridden is False
+    assert parse(raw).kubernetes.coredns_address_overridden is False
     # Pinning the default explicitly must not count as an override.
     raw = config_from(
         "private.toml",
         **{"kubernetes.service_cidr": "10.96.0.0/12", "kubernetes.coredns_address": "10.96.0.10"},
     )
-    assert _load_raw(raw).kubernetes.coredns_address_overridden is False
-    data = _load_raw(config_from("public.toml")).model_dump(mode="json")["kubernetes"]
+    assert parse(raw).kubernetes.coredns_address_overridden is False
+    data = parse(config_from("public.toml")).model_dump(mode="json")["kubernetes"]
     assert data["coredns_address"] == "10.43.0.53"
     assert data["coredns_address_overridden"] is True
     raw = config_from("private.toml", **{"kubernetes.coredns_address": "192.168.9.9"})
     with pytest.raises(ConfigError, match="not inside service_cidr"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_addons_disabled_unless_enabled():
-    assert _load_raw(config_from("private.toml")).addons.spegel.enabled is False
+    assert parse(config_from("private.toml")).addons.spegel.enabled is False
     empty_section = config_from("private.toml", **{"addons.spegel": {}})
-    assert _load_raw(empty_section).addons.spegel.enabled is False
+    assert parse(empty_section).addons.spegel.enabled is False
     explicit = config_from("private.toml", **{"addons.spegel.enabled": True})
-    assert _load_raw(explicit).addons.spegel.enabled is True
+    assert parse(explicit).addons.spegel.enabled is True
 
 
 def test_addon_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -466,15 +438,15 @@ def test_addon_discovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_gateway_addon_joins_the_gateways():
-    cfg = _load_raw(config_from("private.toml"))
+    cfg = parse(config_from("private.toml"))
     assert cfg.gateway_services == ["envoy-external", "envoy-internal", "k8s-gateway"]
     assert "10.10.10.253" in cfg.gateway_addresses
-    cfg = _load_raw(config_from("private.toml", **{"addons.k8s-gateway.enabled": False}))
+    cfg = parse(config_from("private.toml", **{"addons.k8s-gateway.enabled": False}))
     assert cfg.gateway_services == ["envoy-external", "envoy-internal"]
     assert "10.10.10.253" not in cfg.gateway_addresses
     raw = config_from("private.toml", **{"addons.k8s-gateway": {"enabled": True}})
     with pytest.raises(ConfigError, match=r"addons\.k8s-gateway: gateway is required"):
-        _load_raw(raw)
+        parse(raw)
 
 
 @pytest.mark.parametrize(
@@ -486,10 +458,10 @@ def test_gateway_addon_joins_the_gateways():
 )
 def test_gateway_addon_drives_the_node_flags(lb_class: str, node_ipam: bool):
     gateway = {"addons.k8s-gateway.gateway": {"load_balancer_class": lb_class}}
-    cfg = _load_raw(config_from("private.toml", **gateway))
+    cfg = parse(config_from("private.toml", **gateway))
     assert cfg.cilium_node_ipam_enabled is node_ipam
     assert cfg.lb_uses_nodes is True
-    cfg = _load_raw(config_from("private.toml", **gateway, **{"addons.k8s-gateway.enabled": False}))
+    cfg = parse(config_from("private.toml", **gateway, **{"addons.k8s-gateway.enabled": False}))
     assert cfg.cilium_node_ipam_enabled is False
     assert cfg.lb_uses_nodes is False
 
@@ -503,9 +475,12 @@ CLOUDFLARE = {"enabled": True, "token": "token"}
 def test_dns_addons_conflict_with_k8s_gateway(name: str, table: dict):
     raw = config_from("private.toml", **{f"addons.{name}": table})
     with pytest.raises(ConfigError, match=rf"addons\.{name} conflicts with the k8s-gateway add-on"):
-        _load_raw(raw)
+        parse(raw)
+
+
+def test_dns_addons_run_together():
     disabled = {"addons.k8s-gateway.enabled": False}
-    cfg = _load_raw(config_from("private.toml", **disabled, **{"addons.unifi-dns": UNIFI_DNS, "addons.pihole-dns": PIHOLE_DNS}))
+    cfg = parse(config_from("private.toml", **disabled, **{"addons.unifi-dns": UNIFI_DNS, "addons.pihole-dns": PIHOLE_DNS}))
     assert set(cfg.enabled_addons) == {"cloudflare", "unifi-dns", "pihole-dns"}
 
 
@@ -562,7 +537,7 @@ def test_render_rejects_a_linked_secret(
 def test_dns_addon_requires_its_settings(name: str, defaults: dict, required: tuple[str, ...]):
     def load(**settings) -> Config:
         table = {k: v for k, v in (defaults | settings).items() if v is not None}
-        return _load_raw(config_from("direct.toml", **{"addons.k8s-gateway": None, f"addons.{name}": table}))
+        return parse(config_from("direct.toml", **{"addons.k8s-gateway": None, f"addons.{name}": table}))
 
     load()
     load(enabled=False, url=None, api_key=None, password=None)
@@ -593,7 +568,7 @@ def test_addon_secret_holds_any_credential(name: str, table: dict, app: str, key
     )
     env.filters["b64encode"] = plugin.b64encode
     template = addons.config_dir(name) / f"kubernetes/apps/{app}/app/secret.sops.yaml.j2"
-    data = _load_raw(raw).model_dump(mode="json", by_alias=True)
+    data = parse(raw).model_dump(mode="json", by_alias=True)
     secret = yaml.safe_load(env.from_string(template.read_text()).render(addons=data["addons"]))
     assert secret["data"] == {key: base64.b64encode(credential.encode()).decode()}
 
@@ -601,24 +576,24 @@ def test_addon_secret_holds_any_credential(name: str, table: dict, app: str, key
 def test_unknown_addon_rejected():
     raw = config_from("private.toml", **{"addons.nope.enabled": True})
     with pytest.raises(ConfigError, match=r"addons\.nope: Extra inputs are not permitted"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_controller_count_ignores_workers():
     raw = config_from("private.toml")
     assert [n["controller"] for n in raw["nodes"]] == [True, False]
-    assert _load_raw(raw).controller_count == 1
+    assert parse(raw).controller_count == 1
     raw["nodes"][1]["controller"] = True
-    assert _load_raw(raw).controller_count == 2
+    assert parse(raw).controller_count == 2
 
 
 def test_at_least_one_controller_required():
     raw = config_from("private.toml", **{"nodes.0.controller": False})
     with pytest.raises(ConfigError, match="at least one node must have controller = true"):
-        _load_raw(raw)
+        parse(raw)
     raw["nodes"] = []
     with pytest.raises(ConfigError, match="nodes: List should have at least 1 item"):
-        _load_raw(raw)
+        parse(raw)
 
 
 # TOML integers, decimal strings and zero-padded strings all dump as plain
@@ -632,7 +607,7 @@ def test_vlan_and_asn_normalised_to_int(vlan_tag, router_asn, node_asn):
         "public.toml",
         **{"network.vlan_tag": vlan_tag, "cilium.bgp.router_asn": router_asn, "cilium.bgp.node_asn": node_asn},
     )
-    data = _load_raw(raw).model_dump(mode="json")
+    data = parse(raw).model_dump(mode="json")
     assert data["network"]["vlan_tag"] == 100
     assert data["cilium"]["bgp"]["router_asn"] == 64513
     assert data["cilium"]["bgp"]["node_asn"] == 64514
@@ -641,74 +616,71 @@ def test_vlan_and_asn_normalised_to_int(vlan_tag, router_asn, node_asn):
 def test_vlan_and_asn_integer_range_errors():
     raw = config_from("public.toml", **{"network.vlan_tag": 0})
     with pytest.raises(ConfigError, match="network.vlan_tag: 0 must be in the range 1-4094"):
-        _load_raw(raw)
+        parse(raw)
     raw = config_from("public.toml", **{"cilium.bgp.node_asn": 4294967296})
     with pytest.raises(ConfigError, match="node_asn: 4294967296 must be in the range 1-4294967295"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_ibgp_asns_accepted():
     raw = config_from("public.toml", **{"cilium.bgp.node_asn": "064513"})
-    assert _load_raw(raw).cilium.bgp.node_asn == 64513
+    assert parse(raw).cilium.bgp.node_asn == 64513
 
 
 def test_cloudflare_token_whitespace_stripped():
     raw = config_from("public.toml", **{"addons.cloudflare.token": "  fake\n"})
-    assert _load_raw(raw).addons.cloudflare.token == "fake"
+    assert parse(raw).addons.cloudflare.token == "fake"
 
 
 def test_repository_whitespace_stripped():
     raw = config_from("private.toml", **{"repository.branch": " main\n"})
-    assert _load_raw(raw).repository.branch == "main"
+    assert parse(raw).repository.branch == "main"
     raw = config_from(
         "private.toml",
         **{"repository.url": "ssh://git@git.example.com/k8s/home-ops.git", "repository.known_hosts": " \n"},
     )
     with pytest.raises(ConfigError, match="known_hosts is required for ssh:// URLs to 'git.example.com'"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_derived_fields_are_not_settable():
-    raw = config_from("public.toml", cilium_bgp_enabled=True)
-    with pytest.raises(ConfigError, match="cilium_bgp_enabled"):
-        _load_raw(raw)
     raw = config_from("public.toml", controller_count=3)
     with pytest.raises(ConfigError, match="controller_count"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_cert_sans_single_source():
     raw = config_from("public.toml")
-    assert _load_raw(raw).cert_sans == ["127.0.0.1", "10.10.10.254", "example.com"]
+    assert parse(raw).cert_sans == ["127.0.0.1", "10.10.10.254", "example.com"]
     raw = config_from("private.toml")
-    assert _load_raw(raw).cert_sans == ["127.0.0.1", "10.10.10.254"]
+    assert parse(raw).cert_sans == ["127.0.0.1", "10.10.10.254"]
 
 
 def test_uses_deploy_key_follows_url_scheme():
-    assert _load_raw(config_from("public.toml")).repository.uses_deploy_key is False
-    assert _load_raw(config_from("selfhosted.toml")).repository.uses_deploy_key is True
+    assert parse(config_from("public.toml")).repository.uses_deploy_key is False
+    assert parse(config_from("selfhosted.toml")).repository.uses_deploy_key is True
     with pytest.raises(ConfigError, match="uses_deploy_key"):
-        _load_raw(config_from("public.toml", **{"repository.uses_deploy_key": True}))
+        parse(config_from("public.toml", **{"repository.uses_deploy_key": True}))
 
 
 def test_webhook_provider_follows_the_external_gateway():
-    assert _load_raw(config_from("public.toml")).repository.webhook_provider == "github"
-    assert _load_raw(config_from("internal.toml")).repository.webhook_provider == "none"
+    assert parse(config_from("public.toml")).repository.webhook_provider == "github"
+    assert parse(config_from("internal.toml")).repository.webhook_provider == "none"
     # Hosted Git providers reject the internal CA's certificate.
-    assert _load_raw(config_from("direct-custom-issuer.toml")).repository.webhook_provider == "github"
+    assert parse(config_from("direct-custom-issuer.toml")).repository.webhook_provider == "github"
     untrusted = config_from("direct-custom-issuer.toml", **NO_ISSUER)
-    assert _load_raw(untrusted).repository.webhook_provider == "none"
+    assert parse(untrusted).repository.webhook_provider == "none"
     lan_git = config_from("internal.toml", **{"repository.webhook_provider": "generic-hmac"})
-    assert _load_raw(lan_git).repository.webhook_provider == "generic-hmac"
-    assert _load_raw(config_from("internal-webhook.toml")).repository.webhook_provider == "github"
-    no_external = _load_raw(config_from("public.toml", **NO_EXTERNAL))
+    assert parse(lan_git).repository.webhook_provider == "generic-hmac"
+    assert parse(config_from("internal-webhook.toml")).repository.webhook_provider == "github"
+    no_external = parse(config_from("public.toml", **NO_EXTERNAL))
     assert no_external.cluster_issuer == "letsencrypt-production"
     assert no_external.repository.webhook_provider == "none"
 
 
 def test_single_controller_may_serve_api_on_own_address():
-    assert _load_raw(config_from("single-node.toml")).kubernetes.api.vip is True
-    cfg = _load_raw(config_from("single-node-no-vip.toml", **{"kubernetes.api.tls_sans": None}))
+    assert parse(config_from("single-node.toml")).kubernetes.api.vip is True
+    cfg = parse(config_from("single-node-no-vip.toml", **{"kubernetes.api.tls_sans": None}))
     assert cfg.kubernetes.api.vip is False
     assert cfg.cert_sans == ["127.0.0.1", "10.10.10.100"]
 
@@ -716,28 +688,28 @@ def test_single_controller_may_serve_api_on_own_address():
 def test_tls_sans_accept_ip_addresses_without_duplicates():
     sans = ["k8s.example.com", "100.64.0.10", "127.0.0.1", "10.10.10.254", "k8s.example.com"]
     raw = config_from("private.toml", **{"kubernetes.api.tls_sans": sans})
-    assert _load_raw(raw).cert_sans == ["127.0.0.1", "10.10.10.254", "k8s.example.com", "100.64.0.10"]
+    assert parse(raw).cert_sans == ["127.0.0.1", "10.10.10.254", "k8s.example.com", "100.64.0.10"]
 
 
 def test_short_hostnames_and_idn_tlds_accepted():
     raw = config_from("private.toml", **{"domain.name": "example.xn--p1ai", "kubernetes.api.tls_sans": ["k8s", "k8s.example.xn--p1ai"]})
-    cfg = _load_raw(raw)
+    cfg = parse(raw)
     assert cfg.domain.name == "example.xn--p1ai"
     assert cfg.kubernetes.api.tls_sans == ["k8s", "k8s.example.xn--p1ai"]
 
 
 def test_empty_string_means_unset():
     raw = config_from("internal.toml", **{"gateways.external": "", "talos.schematic_id": ""})
-    cfg = _load_raw(raw)
+    cfg = parse(raw)
     assert cfg.gateways.external is None
     assert cfg.talos.schematic_id is None
     raw = config_from("public.toml")
     raw["nodes"][1]["schematic_id"] = ""
-    cfg = _load_raw(raw)
+    cfg = parse(raw)
     assert cfg.nodes[1].schematic_id == cfg.talos.schematic_id
     raw = config_from("private.toml", **{"gateways.external": ""})
     with pytest.raises(ConfigError, match="tunnel requires gateways.external"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_empty_placeholders_fall_back_to_defaults():
@@ -748,30 +720,30 @@ def test_empty_placeholders_fall_back_to_defaults():
         "private.toml",
         **{"network.default_gateway": "", "network.vlan_tag": "", "kubernetes.coredns_address": ""},
     )
-    data = _load_raw(raw).model_dump(mode="json")
+    data = parse(raw).model_dump(mode="json")
     assert data["network"]["default_gateway"] == "10.10.10.1"
     assert data["network"]["vlan_tag"] is None
     assert data["kubernetes"]["coredns_address"] == "10.43.0.10"
     raw = config_from("private.toml", **{"kubernetes.service_cidr": "10.96.0.0/16", "kubernetes.coredns_address": ""})
-    assert _load_raw(raw).model_dump(mode="json")["kubernetes"]["coredns_address"] == "10.96.0.10"
+    assert parse(raw).model_dump(mode="json")["kubernetes"]["coredns_address"] == "10.96.0.10"
 
 
 def test_errors_omit_default_factory_noise():
     raw = config_from("public.toml", **{"network.vlan_tag": "5000"})
     with pytest.raises(ConfigError) as excinfo:
-        _load_raw(raw)
+        parse(raw)
     assert str(excinfo.value) == "network.vlan_tag: '5000' must be in the range 1-4094"
 
 
 def test_schematic_id_inherits_from_talos_section():
     raw = config_from("public.toml")
-    cfg = _load_raw(raw)
+    cfg = parse(raw)
     assert cfg.nodes[0].schematic_id == cfg.talos.schematic_id
     assert cfg.nodes[1].schematic_id is not None
 
 
 def test_node_defaults_exported():
-    data = _load_raw(config_from("private.toml")).model_dump(mode="json")
+    data = parse(config_from("private.toml")).model_dump(mode="json")
     node = data["nodes"][0]
     assert node["mtu"] == 1500
     assert node["secureboot"] is False
@@ -780,23 +752,23 @@ def test_node_defaults_exported():
 
 def test_gateways_may_leave_node_cidr_only_with_bgp():
     with_bgp = config_from("public.toml", **{"gateways.external": "192.168.50.1"})
-    _load_raw(with_bgp)  # public.toml enables BGP
+    parse(with_bgp)  # public.toml enables BGP
     without_bgp = config_from("private.toml", **{"gateways.external": "192.168.50.1"})
     with pytest.raises(ConfigError, match="required when cilium.announce is 'l2'"):
-        _load_raw(without_bgp)
+        parse(without_bgp)
     unannounced = config_from("private.toml", **{"gateways.external": "192.168.50.1", "cilium.announce": "none"})
-    _load_raw(unannounced)
+    parse(unannounced)
 
 
 def test_announce_mode_defaults_and_consistency():
-    assert _load_raw(config_from("public.toml")).cilium.announce == "bgp"
-    assert _load_raw(config_from("private.toml")).cilium.announce == "l2"
+    assert parse(config_from("public.toml")).cilium.announce == "bgp"
+    assert parse(config_from("private.toml")).cilium.announce == "l2"
     raw = config_from("private.toml", **{"cilium.announce": "bgp"})
     with pytest.raises(ConfigError, match="cilium.announce 'bgp' requires cilium.bgp"):
-        _load_raw(raw)
+        parse(raw)
     raw = config_from("public.toml", **{"cilium.announce": "l2"})
     with pytest.raises(ConfigError, match="cilium.bgp is configured but cilium.announce is 'l2'"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_gateway_accepts_load_balancer_class():
@@ -804,7 +776,7 @@ def test_gateway_accepts_load_balancer_class():
         "gateways.internal": {"load_balancer_class": "tailscale"},
         "gateways.external": {"load_balancer_class": "io.cilium/node"},
     })
-    cfg = _load_raw(raw)
+    cfg = parse(raw)
     assert cfg.gateways.internal.address is None
     assert cfg.gateway_ips == {"addons.k8s-gateway.gateway": cfg.addons.k8s_gateway.gateway.address}
     assert cfg.cilium_node_ipam_enabled is True
@@ -812,7 +784,7 @@ def test_gateway_accepts_load_balancer_class():
     data = cfg.model_dump(mode="json", by_alias=True)
     assert data["gateways"]["external"] == {"address": None, "load_balancer_class": "io.cilium/node", "node_ports": False}
     assert data["addons"]["k8s-gateway"]["gateway"] == {"address": "10.10.10.253", "load_balancer_class": None, "node_ports": False}
-    assert _load_raw(config_from("private.toml")).cilium_node_ipam_enabled is False
+    assert parse(config_from("private.toml")).cilium_node_ipam_enabled is False
 
 
 @pytest.mark.parametrize(
@@ -824,7 +796,7 @@ def test_gateway_accepts_load_balancer_class():
 )
 def test_gateway_node_ports_only_for_classes_that_need_them(lb_class: str, node_ports: bool):
     raw = config_from("private.toml", **{"gateways.internal": {"load_balancer_class": lb_class}})
-    assert _load_raw(raw).gateways.internal.node_ports is node_ports
+    assert parse(raw).gateways.internal.node_ports is node_ports
 
 
 @pytest.mark.parametrize(
@@ -837,59 +809,59 @@ def test_gateway_node_ports_only_for_classes_that_need_them(lb_class: str, node_
     ],
 )
 def test_lb_uses_nodes(gateways: dict, lb_uses_nodes: bool):
-    assert _load_raw(config_from("private.toml", **gateways)).lb_uses_nodes is lb_uses_nodes
+    assert parse(config_from("private.toml", **gateways)).lb_uses_nodes is lb_uses_nodes
 
 
 @pytest.mark.parametrize("gateway", [{}, {"address": "10.10.10.252", "load_balancer_class": "tailscale"}])
 def test_gateway_needs_exactly_one_of_address_or_class(gateway):
     raw = config_from("private.toml", **{"gateways.internal": gateway})
     with pytest.raises(ConfigError, match="set exactly one of address or load_balancer_class"):
-        _load_raw(raw)
+        parse(raw)
 
 
 @pytest.mark.parametrize("lb_class", ["not a class", "a" * 64, "example..com/x", "example.com/", "/x"])
 def test_gateway_class_must_be_qualified_name(lb_class: str):
     raw = config_from("private.toml", **{"gateways.internal": {"load_balancer_class": lb_class}})
     with pytest.raises(ConfigError, match=r"gateways\.internal\.load_balancer_class: String should match pattern"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_gateway_class_prefix_length():
     ok = ".".join(["a" * 63] * 4)[:253]
-    _load_raw(config_from("private.toml", **{"gateways.internal": {"load_balancer_class": f"{ok}/x"}}))
+    parse(config_from("private.toml", **{"gateways.internal": {"load_balancer_class": f"{ok}/x"}}))
     raw = config_from("private.toml", **{"gateways.internal": {"load_balancer_class": f"{ok}a/x"}})
     with pytest.raises(ConfigError, match="the prefix must be at most 253 characters"):
-        _load_raw(raw)
+        parse(raw)
 
 
 @pytest.mark.parametrize("lb_class", ["io.cilium/l2-announcer", "io.cilium/bgp-control-plane"])
 def test_gateway_class_rejects_cilium_lb_ipam(lb_class: str):
     raw = config_from("private.toml", **{"gateways.internal": {"load_balancer_class": lb_class}})
     with pytest.raises(ConfigError, match="is Cilium's own LB IPAM: set an address instead"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_one_envoy_gateway_on_node_ipam():
     node = {"load_balancer_class": "io.cilium/node"}
     raw = config_from("private.toml", **{"gateways.internal": node, "gateways.external": node})
     with pytest.raises(ConfigError, match=r"gateways\.internal and gateways\.external both use load_balancer_class 'io\.cilium/node'"):
-        _load_raw(raw)
+        parse(raw)
     # k8s-gateway listens on :53 only.
-    _load_raw(config_from("private.toml", **{"gateways.internal": node, "addons.k8s-gateway.gateway": node}))
+    parse(config_from("private.toml", **{"gateways.internal": node, "addons.k8s-gateway.gateway": node}))
 
 
 @pytest.mark.parametrize("addr", ["0.0.0.0", "127.0.0.1", "169.254.1.1", "224.0.0.1", "255.255.255.255"])
 def test_unannounced_gateway_must_be_routable(addr: str):
     raw = config_from("private.toml", **{"gateways.external": addr, "cilium.announce": "none"})
     with pytest.raises(ConfigError, match=rf"gateways\.external {re.escape(addr)} is not routable"):
-        _load_raw(raw)
+        parse(raw)
 
 
 def test_cilium_networks_needed():
-    assert _load_raw(config_from("private.toml")).cilium_networks_needed is True
+    assert parse(config_from("private.toml")).cilium_networks_needed is True
     raw = config_from("private.toml", **{"cilium.announce": "none"})
-    assert _load_raw(raw).cilium_networks_needed is True  # the pool
-    assert _load_raw(config_from("lb-class.toml")).cilium_networks_needed is False
+    assert parse(raw).cilium_networks_needed is True  # the pool
+    assert parse(config_from("lb-class.toml")).cilium_networks_needed is False
 
 
 def test_schema_file_matches_model():

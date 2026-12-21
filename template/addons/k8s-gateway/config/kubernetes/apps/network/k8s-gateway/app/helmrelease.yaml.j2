@@ -35,7 +35,7 @@ spec:
               #% endif %#
   values:
     fullnameOverride: k8s-gateway
-    replicaCount: #{ 2 if nodes | length > 1 else 1 }#
+    replicaCount: #{ replicas }#
     serviceType: LoadBalancer
     service:
       #% if gateway.address %#

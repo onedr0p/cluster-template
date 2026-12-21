@@ -14,11 +14,11 @@ spec:
   values:
     crds:
       enabled: true
-    replicaCount: #{ 2 if nodes | length > 1 else 1 }#
+    replicaCount: #{ replicas }#
     webhook:
-      replicaCount: #{ 2 if nodes | length > 1 else 1 }#
+      replicaCount: #{ replicas }#
       podDisruptionBudget:
-        enabled: #{ (nodes | length > 1) | string | lower }#
+        enabled: #{ (replicas > 1) | string | lower }#
     dns01RecursiveNameservers: https://1.1.1.1:443/dns-query,https://1.0.0.1:443/dns-query
     dns01RecursiveNameserversOnly: true
     prometheus:
