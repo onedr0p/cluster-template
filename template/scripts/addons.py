@@ -42,6 +42,9 @@ class Addon(BaseModel):
     # check_relations is symmetric: one side of a pair declares it.
     conflicts: ClassVar[tuple[str, ...]] = ()
 
+    # Fields that need a value while the add-on is enabled.
+    required: ClassVar[tuple[str, ...]] = ()
+
     # Template functions that exist while the add-on is enabled.
     functions: ClassVar[tuple[Callable[..., Any], ...]] = ()
 
@@ -53,19 +56,22 @@ class Addon(BaseModel):
     def check_config(self, config: Config) -> None:
         pass
 
+    @model_validator(mode="after")
+    def required_when_enabled(self) -> Self:
+        if self.enabled:
+            for field in self.required:
+                if not getattr(self, field):
+                    raise ValueError(f"{field} is required when the add-on is enabled")
+        return self
+
 
 # `service` must be the name of the add-on's LoadBalancer Service in the
 # network namespace: the Cilium LB IPAM pool selects Services by name.
 class GatewayAddon(Addon):
     service: ClassVar[str]
+    required = ("gateway",)
 
     gateway: OptionalGatewaySpec = None
-
-    @model_validator(mode="after")
-    def gateway_required(self) -> Self:
-        if self.enabled and self.gateway is None:
-            raise ValueError("gateway is required when the add-on is enabled")
-        return self
 
 
 # `issuer` must be the name of a ClusterIssuer that an app of the add-on
