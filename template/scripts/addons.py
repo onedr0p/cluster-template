@@ -69,9 +69,15 @@ class Addon(BaseModel):
 # network namespace: the Cilium LB IPAM pool selects Services by name.
 class GatewayAddon(Addon):
     service: ClassVar[str]
-    required = ("gateway",)
 
     gateway: OptionalGatewaySpec = None
+
+    # Not in `required`, which a subclass replaces with its own fields.
+    @model_validator(mode="after")
+    def gateway_required(self) -> Self:
+        if self.enabled and self.gateway is None:
+            raise ValueError("gateway is required when the add-on is enabled")
+        return self
 
 
 # `issuer` must be the name of a ClusterIssuer that an app of the add-on
