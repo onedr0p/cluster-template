@@ -153,6 +153,14 @@ def test_valid_fixture_accepted(fixture: Path):
     load(str(fixture))
 
 
+def test_load_rejects_an_invalid_file(tmp_path: Path):
+    text = (REPO_ROOT / ".github/template-tests/valid/single-node.toml").read_text()
+    path = tmp_path / "cluster.toml"
+    path.write_text(text.replace("controller = true", "controller = false"))
+    with pytest.raises(ConfigError, match="at least one node must have controller = true"):
+        load(str(path))
+
+
 @pytest.mark.parametrize(("fixture", "key", "value", "reason"), REJECTIONS.values(), ids=REJECTIONS.keys())
 def test_override_rejected(fixture: str, key: str, value, reason: str):
     parse(config_from(fixture))
@@ -447,6 +455,20 @@ def test_gateway_addon_joins_the_gateways():
     raw = config_from("private.toml", **{"addons.k8s-gateway": {"enabled": True}})
     with pytest.raises(ConfigError, match=r"addons\.k8s-gateway: gateway is required"):
         parse(raw)
+
+
+def test_gateway_addon_subclass_still_needs_a_gateway():
+    class Custom(addons.GatewayAddon):
+        service = "custom"
+        required = ("token",)
+
+        token: str = ""
+
+    Custom()
+    with pytest.raises(ValueError, match="token is required"):
+        Custom(enabled=True, gateway="10.10.10.250")
+    with pytest.raises(ValueError, match="gateway is required"):
+        Custom(enabled=True, token="t")
 
 
 @pytest.mark.parametrize(
