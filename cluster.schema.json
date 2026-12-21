@@ -24,6 +24,12 @@
             "tunnel": false
           }
         },
+        "descheduler": {
+          "$ref": "#/$defs/Addon",
+          "default": {
+            "enabled": false
+          }
+        },
         "k8s-gateway": {
           "$ref": "#/$defs/K8sGateway",
           "default": {
@@ -710,6 +716,9 @@
           "enabled": false,
           "token": "",
           "tunnel": false
+        },
+        "descheduler": {
+          "enabled": false
         },
         "k8s-gateway": {
           "enabled": false,

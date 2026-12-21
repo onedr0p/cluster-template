@@ -1,0 +1,17 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tuppr
+spec:
+  chart:
+    kind: OCIRepository
+    spec:
+      url: oci://ghcr.io/home-operations/charts/tuppr
+      ref:
+        tag: 0.5.16
+  interval: 1h
+  values:
+    monitoring:
+      serviceMonitor:
+        enabled: true

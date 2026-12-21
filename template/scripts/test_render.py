@@ -120,6 +120,18 @@ def test_wildcard_certificate_issuer():
     assert addon is None or addon in rendered
 
 
+# Renovate bumps these with topf.yaml in one PR. An apply writes topf.yaml's
+# kubernetesVersion into the machine configs and tuppr moves nodes to its own
+# versions, so a mismatch rolls the cluster back and forth.
+def test_tuppr_versions_match_topf():
+    topf = yaml.safe_load((REPO_ROOT / "talos/topf.yaml").read_text())
+    upgrades = "kubernetes/apps/tuppr-system/tuppr/upgrades"
+    (talos,) = documents(f"{upgrades}/talosupgrade.yaml", "TalosUpgrade")
+    (kubernetes,) = documents(f"{upgrades}/kubernetesupgrade.yaml", "KubernetesUpgrade")
+    assert talos["spec"]["talos"]["version"] == topf["talosVersion"]
+    assert kubernetes["spec"]["kubernetes"]["version"] == topf["kubernetesVersion"]
+
+
 def is_rendered(namespace: str, app: str) -> bool:
     (kustomization,) = documents(f"kubernetes/apps/{namespace}/kustomization.yaml", "Kustomization")
     listed = f"./{app}/ks.yaml" in kustomization["resources"]
