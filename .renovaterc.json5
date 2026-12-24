@@ -68,6 +68,7 @@
         commitMessageTopic: "{{{groupName}}} group",
       },
       minimumGroupSize: 2,
+      minimumReleaseAge: "3 days",
     },
     {
       matchUpdateTypes: ["major"],
