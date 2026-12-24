@@ -40,8 +40,8 @@ run = '''
 mise run //:log info "Checking controller state" stage "$MISE_TASK_NAME"
 if ! first="$(topf nodes --output yaml | yq '
     map(select(.node.role == "control-plane"))
-    | select(.[0].machinestatus.stage == "maintenance")
-    | select(.[1:] | any_c(.machinestatus.stage != "maintenance" and .machinestatus.stage != "unknown"))
+    | select(.[0].machineStatus.stage == "maintenance")
+    | select(.[1:] | any_c(.machineStatus.stage != "maintenance" and .machineStatus.stage != "unknown"))
     | .[0].node.host
 ')"; then
     mise run //:log fatal "Failed to query the nodes"
@@ -52,13 +52,13 @@ fi
 '''
 
 # Nodes stay NotReady until the apps step installs the CNI, so topf's
-# readiness pre-flight and post-apply checks would fail a re-run.
+# readiness pre-flight and stabilization checks would fail a re-run.
 [tasks.talos-apply]
 hide = true
 dir = "{{ config_root }}/../talos"
 run = '''
 mise run //:log info "Applying talos config and bootstrapping" stage "$MISE_TASK_NAME"
-topf apply --auto-bootstrap --allow-not-ready --skip-post-apply-checks --confirm=false
+topf apply --auto-bootstrap --allow-not-ready --skip-stabilization --confirm=false
 '''
 
 # Both configs are admin credentials: mktemp creates them owner-only, and the
