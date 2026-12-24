@@ -32,32 +32,32 @@ url_api = "https://api.github.com/repos/FiloSottile/age/releases/assets/81776528
 provenance = "github-attestations"
 
 [[tools."aqua:home-operations/flate"]]
-version = "0.8.2"
+version = "0.8.3"
 backend = "aqua:home-operations/flate"
-specifiers = ["0.8.2"]
+specifiers = ["0.8.3"]
 
 [tools."aqua:home-operations/flate"."platforms.linux-arm64"]
-checksum = "sha256:f7397ec4f0bc5dd490619497338c04b0771a59814c875be104def7dc3c26e741"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_linux_arm64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362517"
+checksum = "sha256:da3ac2c90d18eda82d9c7277dac2e5e9ee5ebee07a5f6fad77dcd89e4d9ef8a9"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409787"
 provenance = "cosign"
 
 [tools."aqua:home-operations/flate"."platforms.linux-x64"]
-checksum = "sha256:04ace7eae3a7f4ed3b3636ce08aeb5f5146866476501005c820efbde0656f2a1"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_linux_amd64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362512"
+checksum = "sha256:b014584efef9ce2f6525f0c08ba5aaba6ee17310721b94ffe38d6c8bc44ef322"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409782"
 provenance = "cosign"
 
 [tools."aqua:home-operations/flate"."platforms.macos-arm64"]
-checksum = "sha256:cc64c10e315d163066719a962e3284d946ea7c794f093cc06e47464c056429ab"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_darwin_arm64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362507"
+checksum = "sha256:8c38f9f2bc67671a2ea20411dd930ed662334315a2469bff7d385a75f0f47c13"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409786"
 provenance = "cosign"
 
 [tools."aqua:home-operations/flate"."platforms.macos-x64"]
-checksum = "sha256:1d7722dc35bbc735b33ba88a90ce2e4123c25d16f5083ea5c69eb009c9a16c24"
-url = "https://github.com/home-operations/flate/releases/download/v0.8.2/flate_0.8.2_darwin_amd64.tar.gz"
-url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/822362506"
+checksum = "sha256:979d1659dc0bdbedd9309063e1f47301db110a523f1dab7b81c88164bdac8c45"
+url = "https://github.com/home-operations/flate/releases/download/v0.8.3/flate_0.8.3_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/home-operations/flate/releases/assets/931409784"
 provenance = "cosign"
 
 [[tools.cloudflared]]
