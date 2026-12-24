@@ -1,9 +1,9 @@
-cluster:
-  etcd:
-    extraArgs:
-      listen-metrics-urls: http://0.0.0.0:2381
-    advertisedSubnets:
-      - #{ network.node_cidr }#
+apiVersion: v1alpha1
+kind: EtcdMemberConfig
+extraArgs:
+  listen-metrics-urls: http://0.0.0.0:2381
+advertisedSubnets:
+  - #{ network.node_cidr }#
 ---
 # Allow scheduling on control-plane nodes
 apiVersion: v1alpha1

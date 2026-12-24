@@ -38,7 +38,7 @@ jobs:
 
       - name: Boot maintenance-mode nodes
         id: cluster
-        uses: home-operations/talosctl-cluster-action@fb6a31bf5de43218acc80d2e23958a16eee7380c # v0.2.2
+        uses: home-operations/talosctl-cluster-action@579d7aa9201bf909cf48c9ee83b6df8546feceb0 # v0.2.3
         with:
           config: ./.github/template-tests/e2e/talos-cluster.yaml
           cache: true

@@ -321,7 +321,7 @@ These Talos features are off by default, because they need more network access o
 <details>
 <summary>Image signature verification</summary>
 
-Talos can verify the [cosign](https://docs.sigstore.dev/cosign/) signature of each image that it pulls. This includes its own images and the images of your workloads. The policy below is the base policy from the [image signature verification guide](https://docs.siderolabs.com/talos/v1.14/security/verifying-image-signatures) of Talos. It verifies the images from `registry.k8s.io`, `ghcr.io/siderolabs` and `factory.talos.dev` that the nodes of this template pull. These include the control plane, etcd, kubelet, pause and installer images. Talos still pulls images from other registries without verification.
+Talos can verify the [cosign](https://docs.sigstore.dev/cosign/) signature of each image that it pulls. This includes its own images and the images of your workloads. The policy below is the base policy from the [image signature verification guide](https://docs.siderolabs.com/talos/v1.15/security/verifying-image-signatures) of Talos. It verifies the images from `registry.k8s.io`, `ghcr.io/siderolabs` and `factory.talos.dev` that the nodes of this template pull. These include the control plane, etcd, kubelet, pause and installer images. Talos still pulls images from other registries without verification.
 
 > [!WARNING]
 > Do not use keyless verification on air-gapped clusters. It needs every node to reach the TUF repository of Sigstore on the internet.
@@ -348,7 +348,7 @@ rules:
           subject: image-factory-signing@talos-production.iam.gserviceaccount.com
 ```
 
-Talos verifies the signature of an image only during the pull. It does not verify the images that are already on a node again. New images get a `talos.dev/verified` label. To see the label, run `talosctl image ls` for workloads and `talosctl image ls --namespace system` for Talos. To reject every image that no rule matches, add a last `- image: "*"` rule with `deny: true`. The [`ImageVerificationConfig` reference](https://docs.siderolabs.com/talos/v1.14/reference/configuration/security/imageverificationconfig) lists all options.
+Talos verifies the signature of an image only during the pull. It does not verify the images that are already on a node again. New images get a `talos.dev/verified` label. To see the label, run `talosctl image ls` for workloads and `talosctl image ls --namespace system` for Talos. To reject every image that no rule matches, add a last `- image: "*"` rule with `deny: true`. The [`ImageVerificationConfig` reference](https://docs.siderolabs.com/talos/v1.15/reference/configuration/security/imageverificationconfig) lists all options.
 
 </details>
 
@@ -480,7 +480,7 @@ mise run //talos:etcd-snapshot
 # or write it elsewhere: mise run //talos:etcd-snapshot /path/to/etcd.snapshot
 ```
 
-By default, snapshots go to `.private/etcd/`, which is not committed. They contain every Kubernetes Secret, encrypted with the key in `talos/secrets.sops.yaml`, so a restore needs that same file. To restore, follow the [disaster recovery guide](https://docs.siderolabs.com/talos/v1.14/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery) of Talos (`talosctl bootstrap --recover-from`). Snapshots do not include the data of persistent volumes.
+By default, snapshots go to `.private/etcd/`, which is not committed. They contain every Kubernetes Secret, encrypted with the key in `talos/secrets.sops.yaml`, so a restore needs that same file. To restore, follow the [disaster recovery guide](https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/cluster-operations-and-maintenance/disaster-recovery) of Talos (`talosctl bootstrap --recover-from`). Snapshots do not include the data of persistent volumes.
 
 ### 🔑 Renewing admin credentials
 

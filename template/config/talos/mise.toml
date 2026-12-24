@@ -31,13 +31,13 @@ run = "topf nodes"
 description = "Render Talos machine configs to ./rendered"
 run = "topf render --output ./rendered"
 
-# Resets wipe only STATE and EPHEMERAL (--full=false), so nodes boot back
+# Resets wipe only STATE and EPHEMERAL and then reboot, so nodes boot back
 # into maintenance mode. Not graceful: leaving etcd fails on the last member
 # or after an interrupted bootstrap.
 [tasks.reset]
 description = "Reset all nodes back to maintenance mode (DESTRUCTIVE)"
 confirm = { message = "This will destroy your cluster and reset all nodes to maintenance mode, continue?", default = "no" }
-run = "topf reset --graceful=false --full=false --confirm=false"
+run = "topf reset --graceful=false --wipe-mode system-disk --system-labels-to-wipe STATE,EPHEMERAL --reboot --confirm=false"
 
 # Graceful unless --force, so the node is drained and leaves etcd cleanly.
 [tasks.reset-node]
@@ -51,7 +51,7 @@ confirm = { message = "This will reset node {{ usage.node }} to maintenance mode
 run = '''
 graceful=true
 if [[ "${usage_force:-false}" == "true" ]]; then graceful=false; fi
-topf reset --nodes-filter "^${usage_node}$" --graceful="$graceful" --full=false --confirm=false
+topf reset --nodes-filter "^${usage_node}$" --graceful="$graceful" --wipe-mode system-disk --system-labels-to-wipe STATE,EPHEMERAL --reboot --confirm=false
 '''
 
 # Defaults to the gitignored .private/; a relative path is taken from where
