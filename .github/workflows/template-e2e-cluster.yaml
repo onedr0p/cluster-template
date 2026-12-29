@@ -34,11 +34,11 @@ jobs:
           sudo apt-get install --yes --no-install-recommends gettext-base qemu-system-x86 qemu-utils ovmf
 
       - name: Setup mise
-        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
 
       - name: Boot maintenance-mode nodes
         id: cluster
-        uses: home-operations/talosctl-cluster-action@579d7aa9201bf909cf48c9ee83b6df8546feceb0 # v0.2.3
+        uses: home-operations/talosctl-cluster-action@fe7c82d97fc211d75b249f0d09f20fe999997d35 # v0.2.4
         with:
           config: ./.github/template-tests/e2e/talos-cluster.yaml
           cache: true
