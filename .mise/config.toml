@@ -14,7 +14,7 @@ cloudflared = "2026.12.2"
 flux2 = "2.10.2"
 gum = "2.0.2"
 helm = "4.3.3"
-helmfile = "1.9.0"
+helmfile = "1.10.0"
 jq = "1.8.2"
 kubeconform = "0.8.0"
 kubectl = "1.38.0"
@@ -26,7 +26,7 @@ sops = "3.13.3"
 talosctl = "1.15.0"
 "github:postfinance/topf" = "v0.7.0"
 yq = "4.55.1"
-zizmor = "1.33.1"
+zizmor = "1.34.0"
 
 [tasks.log]
 hide = true
